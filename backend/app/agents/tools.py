@@ -3,7 +3,6 @@ Student OS — Agent Tool Registry & Executable Tools
 """
 from typing import Dict, Any, List, Optional
 from app.services.supabase_service import supabase_service
-from app.agents.context import build_student_context
 from app.agents.memory import memory_manager
 
 # =============================================================================
@@ -28,8 +27,8 @@ async def get_current_roadmap(user_id: str) -> Optional[Dict[str, Any]]:
     """Retrieves the student's active personalized roadmap and stages."""
     return await supabase_service.get_current_roadmap(user_id)
 
-async def get_progress(user_id: str) -> Dict[str, bool]:
-    """Retrieves map of completed task IDs."""
+async def get_progress(user_id: str) -> Dict[str, Any]:
+    """Retrieves student progress summary and completed tasks."""
     return await supabase_service.get_progress(user_id)
 
 async def search_resources(user_id: str, topic: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -77,13 +76,12 @@ async def analyze_job_fit(user_id: str, job_id: str) -> Dict[str, Any]:
 
     skills_raw = await supabase_service.get_skills(user_id)
     student_skills = set(s.get("name", "").lower() for s in skills_raw)
-    
-    # Also check profile skills
+
     profile = await supabase_service.get_profile(user_id) or {}
     for s in profile.get("skills", []):
         student_skills.add(s.lower())
 
-    required = job.get("skills_required", [])
+    required = job.get("skills", [])
     matched = [s for s in required if s.lower() in student_skills]
     missing = [s for s in required if s.lower() not in student_skills]
 
@@ -102,10 +100,11 @@ async def analyze_job_fit(user_id: str, job_id: str) -> Dict[str, Any]:
 # =============================================================================
 # 5. Knowledge RAG & Adaptive Tools
 # =============================================================================
-async def search_knowledge(query: str, top_k: int = 3) -> List[Dict[str, Any]]:
+async def search_knowledge(query: str, top_k: int = 3, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     """Retrieves verified technical explanations, creator advice, and architecture notes."""
     from app.agents.rag_service import rag_service
-    return rag_service.search_knowledge(query=query, top_k=top_k)
+    # Properly awaited async call (resolving Flaw 11)
+    return await rag_service.search_knowledge(query=query, top_k=top_k, user_id=user_id)
 
 async def generate_project_plan(user_id: str, topic: Optional[str] = None) -> Dict[str, Any]:
     """Generates a structured portfolio project blueprint grounded in student skill gaps."""
@@ -116,6 +115,18 @@ async def generate_diagnostic_assessment(user_id: str, topic: Optional[str] = No
     """Generates a diagnostic quiz targeting current milestone or topic."""
     from app.agents.assessment_agent import assessment_agent
     return await assessment_agent.generate_assessment(user_id=user_id, topic=topic)
+
+async def build_roadmap_from_document(user_id: str, document_text: str, role: Optional[str] = None) -> Dict[str, Any]:
+    """Builds and persists a custom syllabus roadmap from document text."""
+    from app.agents.learning_agent import learning_agent
+    skills_raw = await supabase_service.get_skills(user_id)
+    skills = [s.get("name", "") for s in skills_raw]
+    return await learning_agent.generate_roadmap_from_document(
+        document_text=document_text,
+        user_skills=skills,
+        target_role=role or "Custom Course",
+        user_id=user_id
+    )
 
 # =============================================================================
 # Tool Registry Map for the Agent
@@ -134,5 +145,6 @@ TOOL_REGISTRY = {
     "analyze_job_fit": analyze_job_fit,
     "search_knowledge": search_knowledge,
     "generate_project_plan": generate_project_plan,
-    "generate_diagnostic_assessment": generate_diagnostic_assessment
+    "generate_diagnostic_assessment": generate_diagnostic_assessment,
+    "build_roadmap_from_document": build_roadmap_from_document
 }

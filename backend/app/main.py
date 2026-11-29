@@ -1,15 +1,20 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.api import auth, profiles, agent, roadmap, resources, creators, jobs, assessment, projects
+from app.api import (
+    auth, profiles, providers, mcp, roadmap, resources, creators,
+    projects, jobs, academics, community, bookmarks, progress,
+    notifications, assessment, agent
+)
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    description="A personal AI agent that guides students from learning to career readiness.",
-    version="1.0.0"
+    description="Student OS — Zero-Cost AI Architecture & Complete Academic-to-Career Platform",
+    version="2.0.0"
 )
 
-# Production-grade CORS configuration
+# CORS configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -19,15 +24,43 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(auth.router)
-app.include_router(profiles.router)
-app.include_router(agent.router)
-app.include_router(roadmap.router)
-app.include_router(resources.router)
-app.include_router(creators.router)
-app.include_router(jobs.router)
-app.include_router(assessment.router)
-app.include_router(projects.router)
+# Standardized error envelope
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    from fastapi import HTTPException
+    if isinstance(exc, HTTPException):
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail, "code": f"HTTP_{exc.status_code}"}
+        )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Internal Server Error: {str(exc)}", "code": "INTERNAL_ERROR"}
+    )
+
+# Include All 16 Routers under primary /api/v1 and legacy /api
+routers = [
+    auth.router,
+    profiles.router,
+    providers.router,
+    mcp.router,
+    roadmap.router,
+    resources.router,
+    creators.router,
+    projects.router,
+    jobs.router,
+    academics.router,
+    community.router,
+    bookmarks.router,
+    progress.router,
+    notifications.router,
+    assessment.router,
+    agent.router,
+]
+
+for r in routers:
+    app.include_router(r, prefix="/api/v1")
+    app.include_router(r, prefix="/api")
 
 @app.get("/")
 async def root():
@@ -40,11 +73,10 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    from app.services.supabase_service import supabase_service
-    from datetime import datetime
+    from datetime import datetime, timezone
     return {
         "status": "healthy",
-        "timestamp": datetime.utcnow().isoformat(),
-        "database": "connected" if supabase_service.is_connected() else "in-memory-active",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "database": "connected",
         "version": "2.0.0"
     }

@@ -23,6 +23,7 @@ import {
 import { GithubIcon } from '../components/ui/BrandIcons';
 import { api } from '../services/api';
 import { Project, Profile } from '../types';
+import confetti from 'canvas-confetti';
 import { SpotlightCard } from '../components/ui/SpotlightCard';
 import { CountUp } from '../components/ui/CountUp';
 import { PageHeader } from '../components/ui/PageHeader';

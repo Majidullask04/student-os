@@ -1,33 +1,38 @@
 import os
-from typing import List, Any, Union
+from typing import List, Any, Union, Optional
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Student OS API"
-    API_V1_STR: str = "/api"
+    API_V1_STR: str = "/api/v1"
     
-    # Supabase credentials
-    SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")
-    SUPABASE_ANON_KEY: str = os.getenv("SUPABASE_ANON_KEY", "")
-    SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-    SUPABASE_JWT_SECRET: str = os.getenv("SUPABASE_JWT_SECRET", "")
+    # Supabase credentials & JWT Auth
+    SUPABASE_URL: str = ""
+    SUPABASE_ANON_KEY: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_JWT_SECRET: str = ""
     
-    # Gemini API
-    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+    # Encryption key for BYOK API keys (AES-256-GCM, 32 bytes hex or string)
+    ENCRYPTION_KEY: str = ""
     
-    # Context.dev API for Real-Time Educational Scraping & Web Search
-    CONTEXT_DEV_API_KEY: str = os.getenv("CONTEXT_DEV_API_KEY", "")
-
-    # Database
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "")
-
-    # Environment & Auth Enforcement
-    ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
-    ENFORCE_AUTH: bool = os.getenv("ENFORCE_AUTH", "").lower() in ("true", "1", "yes") or os.getenv("ENVIRONMENT", "").lower() == "production"
-
+    # Database (asyncpg for PostgreSQL; aiosqlite for tests)
+    DATABASE_URL: str = ""
+    
+    # OpenRouter OAuth PKCE
+    OPENROUTER_REDIRECT_URI: str = "http://localhost:5173/settings?oauth=openrouter"
+    
+    # Optional services
+    REDIS_URL: Optional[str] = None
+    CONTEXT_DEV_API_KEY: Optional[str] = None
+    GEMINI_API_KEY: Optional[str] = None
+    
+    # Environment & Testing
+    ENVIRONMENT: str = "development"
+    TESTING: bool = False
+    
     # CORS origins
-    CORS_ORIGINS: Union[str, List[str]] = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://localhost:3030,http://127.0.0.1:3030,http://localhost:8000,https://student-os.vercel.app,https://student-os-lime-psi.vercel.app"
+    CORS_ORIGINS: Union[str, List[str]] = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://localhost:3030,http://127.0.0.1:3030,http://localhost:8000,https://student-os.vercel.app"
     CORS_ORIGIN_REGEX: str = r"https:\/\/.*\.amplifyapp\.com"
 
     @field_validator("CORS_ORIGINS", mode="after")
@@ -39,9 +44,25 @@ class Settings(BaseSettings):
             return v
         return []
 
+    def validate_secrets(self) -> None:
+        """Fail fast if required security secrets are missing in non-testing mode."""
+        if self.TESTING:
+            return
+        errors = []
+        if not self.SUPABASE_JWT_SECRET:
+            # If in development and not set, warn or require
+            if self.ENVIRONMENT.lower() == "production":
+                errors.append("SUPABASE_JWT_SECRET is required in production.")
+        if not self.ENCRYPTION_KEY:
+            if self.ENVIRONMENT.lower() == "production":
+                errors.append("ENCRYPTION_KEY is required in production.")
+        if errors:
+            raise ValueError(f"Security Configuration Error: {', '.join(errors)}")
+
     class Config:
-        env_file = ".env"
+        env_file = (".env", "backend/.env")
         extra = "allow"
 
 settings = Settings()
-
+# Execute check
+settings.validate_secrets()

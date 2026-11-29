@@ -3,25 +3,31 @@ import { LucideIcon } from 'lucide-react';
 
 interface PageHeaderProps {
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  description?: string;
   badge?: string;
   badgeColor?: 'indigo' | 'emerald' | 'blue' | 'purple' | 'amber';
+  gradient?: string;
   icon?: LucideIcon;
   actions?: React.ReactNode;
   breadcrumbs?: { label: string; href?: string }[];
-  metrics?: { label: string; value: string | number; change?: string }[];
+  metrics?: { label: string; value: string | number; change?: string; color?: string }[];
 }
 
 export const PageHeader: React.FC<PageHeaderProps> = ({
   title,
   subtitle,
+  description,
   badge,
   badgeColor = 'indigo',
+  gradient,
   icon: Icon,
   actions,
   breadcrumbs,
   metrics,
 }) => {
+  const displaySubtitle = subtitle || description;
+
   const badgeClasses = {
     indigo: 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
     emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
@@ -73,7 +79,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
               )}
             </div>
             <p className="text-sm text-slate-500 max-w-2xl leading-relaxed">
-              {subtitle}
+              {displaySubtitle}
             </p>
           </div>
         </div>

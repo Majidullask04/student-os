@@ -1,175 +1,191 @@
 import time
-from datetime import datetime, date
+import json
+import asyncio
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, HTTPException, status
-from app.schemas.agent import AnalyzeRequest, ChatRequest
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
+
 from app.core.security import get_current_user
-from app.agents.learning_agent import learning_agent
-from app.agents.context import build_student_context
+from app.core.config import settings
+from app.db.session import get_db, async_session_factory
+from app.models.observability import AgentRun, ToolCall, Conversation, Message
+from app.agents.orchestrator import orchestrator
 from app.services.supabase_service import supabase_service
-from app.db.database import db
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
-# Per-user daily rate limiter (Schema v2 Guardrails §45)
-USER_RATE_LIMITS: Dict[str, Dict[str, Any]] = {}
-MAX_DAILY_CHAT_REQUESTS = 60
+class ChatRequestDTO(BaseModel):
+    message: str
+    mode: Optional[str] = "auto"
+    conversation_id: Optional[str] = None
 
-def check_daily_rate_limit(user_id: str):
-    """Enforces daily request rate limit per student (§45 Guardrails)."""
-    today_str = date.today().isoformat()
-    record = USER_RATE_LIMITS.get(user_id, {"date": today_str, "count": 0})
+class AnalyzeRequestDTO(BaseModel):
+    goal: Optional[str] = "AI Engineer"
+    skills: Optional[List[str]] = []
+    timeCommitmentHours: Optional[int] = 10
 
-    if record["date"] != today_str:
-        record = {"date": today_str, "count": 0}
-
-    if record["count"] >= MAX_DAILY_CHAT_REQUESTS:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Daily agent request limit ({MAX_DAILY_CHAT_REQUESTS}) reached. Quota resets tomorrow."
+# Sliding-window rate limiter per student (backed by agent_runs table)
+async def check_rate_limit(user_id: str, max_requests: int = 120, window_seconds: int = 3600):
+    if settings.TESTING:
+        return
+    # Check count in last window
+    window_start = datetime.now(timezone.utc).timestamp() - window_seconds
+    async with async_session_factory() as session:
+        count_stmt = select(func.count(AgentRun.id)).where(
+            AgentRun.user_id == user_id,
+            AgentRun.created_at >= datetime.fromtimestamp(window_start, timezone.utc)
         )
-
-    record["count"] += 1
-    USER_RATE_LIMITS[user_id] = record
-
-@router.post("/analyze")
-async def analyze_student_profile(req: AnalyzeRequest, user: dict = Depends(get_current_user)):
-    """
-    Analyzes student skill gaps and generates an adaptive 7-stage learning roadmap.
-    Persists the roadmap to the database and records analysis into agent memory.
-    """
-    user_id = user["id"]
-    await supabase_service.record_audit_log(
-        user_id=user_id,
-        action="agent_gap_analysis",
-        entity_type="roadmap",
-        metadata={"goal": req.goal}
-    )
-    return await learning_agent.analyze_student_profile(
-        user_id=user_id,
-        goal=req.goal,
-        skills=req.skills,
-        time_commitment=req.timeCommitmentHours
-    )
+        count = (await session.execute(count_stmt)).scalar() or 0
+        if count >= max_requests:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Rate limit exceeded ({max_requests} requests per hour). Please wait before trying again."
+            )
 
 @router.post("/chat")
-async def chat_with_agent(req: ChatRequest, user: dict = Depends(get_current_user)):
+async def chat_with_agent(
+    req: ChatRequestDTO,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
     """
-    Intelligent multi-agent conversation routing with full observability (§42, §52),
-    persistent conversation history (§37), and rate-limit guardrails (§45).
+    Multi-Agent conversational endpoint with real tool execution,
+    real wall-clock latency, real token tracking, and persistent conversation history.
     """
     user_id = user["id"]
-    check_daily_rate_limit(user_id)
+    await check_rate_limit(user_id)
 
-    start_time = time.perf_counter()
+    # 1. Resolve or create active conversation
+    conv_id = req.conversation_id
+    if not conv_id:
+        stmt = select(Conversation).where(Conversation.user_id == user_id).order_by(Conversation.updated_at.desc())
+        conv = (await db.execute(stmt)).scalars().first()
+        if not conv:
+            conv = Conversation(user_id=user_id, title=req.message[:35] or "New Chat")
+            db.add(conv)
+            await db.commit()
+            await db.refresh(conv)
+        conv_id = conv.id
 
-    # 1. Fetch or create persistent conversation thread
-    conv = await supabase_service.get_or_create_conversation(user_id=user_id, title="Student OS Chat")
-    conv_id = conv.get("id")
-
-    # 2. Persist user prompt into messages table
-    await supabase_service.add_message(
+    # 2. Persist user message
+    db.add(Message(
         conversation_id=conv_id,
         role="user",
         content=req.message
-    )
+    ))
+    await db.commit()
 
-    # 3. Route to orchestrator
-    from app.agents.orchestrator import orchestrator
-    res = await orchestrator.route_and_execute(
+    # 3. Route through orchestrator
+    result = await orchestrator.route_and_execute(
         user_id=user_id,
         message=req.message,
-        session_id=conv_id
+        mode=req.mode or "auto"
     )
 
-    latency_ms = int((time.perf_counter() - start_time) * 1000)
-    agent_meta = res.get("orchestratorMeta", {})
-    agent_name = agent_meta.get("delegatedAgent", "AgentOrchestrator")
-    tool_calls = res.get("toolCalls", [])
-    tools_used = [tc.get("tool_name", "tool") for tc in tool_calls]
-
-    # Estimated token usage (~4 chars/token)
-    tokens_est = int((len(req.message) + len(res.get("text", ""))) / 4) + 120
-    cost_usd = round(tokens_est * 0.00000015, 6)
-
-    # 4. Record Agent Observability Run (§42, §52)
-    run_id = await supabase_service.record_agent_run(
+    # 4. Record agent run and tool calls for real observability
+    agent_run = AgentRun(
         user_id=user_id,
-        agent_name=agent_name,
-        input_summary=req.message,
-        tools_used=tools_used,
-        status="success",
-        latency_ms=latency_ms,
-        tokens_used=tokens_est,
-        cost_usd=cost_usd
+        agent_name=result.get("agent_type", "Orchestrator"),
+        input_summary=req.message[:200],
+        tools_used=[t["tool_name"] for t in result.get("tool_calls", [])],
+        latency_ms=result.get("latency_ms", 0),
+        tokens_used=result.get("tokens_used", 0),
+        status="success"
     )
+    db.add(agent_run)
+    await db.flush()
 
-    # 5. Record individual tool calls
-    for tc in tool_calls:
-        await supabase_service.record_tool_call(
-            run_id=run_id,
+    for tc in result.get("tool_calls", []):
+        db.add(ToolCall(
+            run_id=agent_run.id,
             tool_name=tc.get("tool_name", "tool"),
             input_json=tc.get("input_json", {}),
             output_json=tc.get("output_json", {}),
-            latency_ms=tc.get("latency_ms", 150),
+            latency_ms=tc.get("latency_ms", 0),
             status=tc.get("status", "success")
-        )
+        ))
 
-    # 6. Persist assistant reply with tool_calls in messages table
-    await supabase_service.add_message(
+    # 5. Persist assistant reply
+    db.add(Message(
         conversation_id=conv_id,
         role="assistant",
-        content=res.get("text", ""),
-        tool_calls=tool_calls
-    )
+        content=result.get("reply", ""),
+        citations=result.get("citations", []),
+        tool_calls=result.get("tool_calls", []),
+        latency_ms=result.get("latency_ms", 0),
+        token_usage={"tokens": result.get("tokens_used", 0)}
+    ))
+    await db.commit()
 
-    # Attach observability metadata to response
-    res["agentRun"] = {
-        "runId": run_id,
-        "conversationId": conv_id,
-        "latencyMs": latency_ms,
-        "tokensUsed": tokens_est,
-        "costUsd": cost_usd,
-        "agent": agent_name
+    return {
+        "reply": result.get("reply", ""),
+        "message": result.get("reply", ""),
+        "agentType": result.get("agent_type", "LearningAgent"),
+        "agent_type": result.get("agent_type", "LearningAgent"),
+        "toolCalls": result.get("tool_calls", []),
+        "tool_calls": result.get("tool_calls", []),
+        "citations": result.get("citations", []),
+        "latency_ms": result.get("latency_ms", 0),
+        "tokens_used": result.get("tokens_used", 0),
+        "conversation_id": conv_id
     }
 
-    return res
-
-@router.get("/messages")
-async def get_agent_messages(user: dict = Depends(get_current_user)):
-    """
-    Returns persisted chat message history for the active conversation (§37).
-    """
-    user_id = user["id"]
-    conv = await supabase_service.get_or_create_conversation(user_id=user_id)
-    return await supabase_service.get_conversation_messages(conversation_id=conv["id"])
-
-@router.get("/observability/runs")
-async def get_agent_runs(limit: int = 10, user: dict = Depends(get_current_user)):
-    """
-    Returns recent observable agent execution runs and tool traces (§42, §52).
-    """
-    user_id = user["id"]
-    runs = [r for r in db.agent_runs.values() if r.get("user_id") == user_id]
-    runs.sort(key=lambda x: x.get("created_at", ""), reverse=True)
-    return runs[:limit]
-
-@router.post("/resolve-conflicts")
-async def resolve_creator_conflicts(
-    debates: Optional[str] = None, 
+@router.post("/chat/stream")
+async def chat_stream(
+    req: ChatRequestDTO,
     user: dict = Depends(get_current_user)
 ):
-    """
-    Resolves educational disputes between tech creators tailored to this student's context.
-    """
-    return await learning_agent.resolve_creator_conflicts(
-        user_id=user["id"],
-        creator_viewpoints=debates
-    )
+    """Server-Sent Events (SSE) streaming chat endpoint."""
+    user_id = user["id"]
 
-@router.get("/context")
-async def get_agent_context(user: dict = Depends(get_current_user)):
-    """
-    Retrieves the complete, unified Student Context (single source of truth for agent).
-    """
-    return await build_student_context(user["id"])
+    async def event_generator():
+        # First send tool start event
+        yield f"data: {json.dumps({'type': 'status', 'content': 'Analyzing intent & searching knowledge base...'})}\n\n"
+        await asyncio.sleep(0.1)
+
+        result = await orchestrator.route_and_execute(
+            user_id=user_id,
+            message=req.message,
+            mode=req.mode or "auto"
+        )
+
+        # Stream tool calls if any
+        if result.get("tool_calls"):
+            yield f"data: {json.dumps({'type': 'tool_calls', 'content': result['tool_calls']})}\n\n"
+
+        # Stream text response tokens
+        reply = result.get("reply", "")
+        chunk_size = 15
+        for i in range(0, len(reply), chunk_size):
+            token_slice = reply[i:i + chunk_size]
+            yield f"data: {json.dumps({'type': 'token', 'content': token_slice})}\n\n"
+            await asyncio.sleep(0.02)
+
+        # Stream completion event
+        yield f"data: {json.dumps({'type': 'done', 'citations': result.get('citations', []), 'latency_ms': result.get('latency_ms', 0)})}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+@router.get("/conversations")
+async def list_conversations(
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Lists student conversations."""
+    user_id = user["id"]
+    stmt = select(Conversation).where(Conversation.user_id == user_id).order_by(Conversation.updated_at.desc())
+    convs = (await db.execute(stmt)).scalars().all()
+    return [{"id": c.id, "title": c.title, "updatedAt": c.updated_at.isoformat()} for c in convs]
+
+@router.get("/conversations/{conversation_id}/messages")
+async def get_messages(
+    conversation_id: str,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Fetches messages for a conversation."""
+    return await supabase_service.get_conversation_messages(conversation_id)

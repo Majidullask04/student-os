@@ -5,6 +5,8 @@ interface AnimatedProgressProps {
   max?: number;
   label?: string;
   showPercentage?: boolean;
+  showLabel?: boolean;
+  height?: string;
   color?: 'indigo' | 'emerald' | 'blue' | 'purple' | 'amber';
   size?: 'sm' | 'md' | 'lg';
   animated?: boolean;
@@ -15,6 +17,8 @@ export const AnimatedProgress: React.FC<AnimatedProgressProps> = ({
   max = 100,
   label,
   showPercentage = true,
+  showLabel,
+  height,
   color = 'indigo',
   size = 'md',
   animated = true,
@@ -51,7 +55,7 @@ export const AnimatedProgress: React.FC<AnimatedProgressProps> = ({
           {showPercentage && <span className="font-mono text-slate-500 font-semibold">{percentage}%</span>}
         </div>
       )}
-      <div className={`w-full bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/60 shadow-inner ${heightVariants}`}>
+      <div className={`w-full bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/60 shadow-inner ${height || heightVariants}`}>
         <div
           className={`h-full rounded-full bg-gradient-to-r ${colorVariants} transition-all duration-700 ease-out shadow-xs ${
             animated ? 'relative overflow-hidden' : ''

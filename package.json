@@ -3,10 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "npm --prefix frontend run dev",
-    "build": "npm --prefix frontend install && npm --prefix frontend run build",
+    "build": "npm --prefix frontend run build",
     "preview": "npm --prefix frontend run preview"
-  },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.116.0"
   }
 }

@@ -20,7 +20,6 @@ import {
 import { YoutubeIcon } from '../components/ui/BrandIcons';
 import { api } from '../services/api';
 import { Creator, Profile } from '../types';
-import { mockCreators } from '../mocks/data';
 import confetti from 'canvas-confetti';
 import { SpotlightCard } from '../components/ui/SpotlightCard';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -29,7 +28,7 @@ import { Users2 } from 'lucide-react';
 
 export const Creators: React.FC = () => {
   const { success, info } = useToast();
-  const [creators, setCreators] = useState<Creator[]>(mockCreators);
+  const [creators, setCreators] = useState<Creator[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -334,7 +333,7 @@ export const Creators: React.FC = () => {
               <thead>
                 <tr className="border-b border-slate-200">
                   <th className="py-2.5 px-2 font-bold text-slate-700">Topic</th>
-                  {mockCreators.map((c) => (
+                  {creators.map((c) => (
                     <th key={c.id} className="py-2.5 px-2 text-center">
                       <img
                         src={c.avatarUrl}
@@ -353,8 +352,8 @@ export const Creators: React.FC = () => {
                 {topicsList.map((topic) => (
                   <tr key={topic} className="hover:bg-slate-50/70 transition">
                     <td className="py-2.5 px-2 font-medium text-slate-800">{topic}</td>
-                    {mockCreators.map((c) => {
-                      const coverage = c.roadmapCoverage[topic];
+                    {creators.map((c) => {
+                      const coverage = (c.roadmapCoverage || {})[topic];
                       return (
                         <td key={c.id} className="py-2.5 px-2 text-center">
                           {coverage === 'well' ? (

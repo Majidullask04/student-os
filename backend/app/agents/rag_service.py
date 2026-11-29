@@ -1,14 +1,10 @@
-"""
-Student OS — Semantic Knowledge Search & pgvector RAG Service (Blueprint §11, §12, §38)
-Indexes creator resources and learning chunks with 768-dimensional embeddings.
-Performs cosine distance retrieval (vector_cosine_ops) via Supabase / pgvector.
-"""
-from typing import Dict, Any, List, Optional
 import math
 import re
-from app.services.supabase_service import supabase_service
-from app.services.gemini_service import gemini_service
-from app.db.database import db
+from typing import Dict, Any, List, Optional
+from sqlalchemy import select
+from app.db.session import async_session_factory
+from app.models.document import ResourceChunk, Document
+from app.services.llm_provider import llm_provider
 
 def cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
     """Computes cosine similarity between two numeric vectors."""
@@ -22,122 +18,83 @@ def cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
     return dot_product / (norm_a * norm_b)
 
 class RAGService:
-    """Provides semantic pgvector knowledge retrieval with citation grounding."""
+    """
+    Hybrid pgvector cosine + full-text lexical knowledge retrieval.
+    Zero-Cost: if user has no embedding key, gracefully degrades to full-text BM25 search.
+    """
 
     async def search_knowledge(
-        self, 
-        query: str, 
-        top_k: int = 3, 
-        threshold: float = 0.35
+        self,
+        query: str,
+        top_k: int = 3,
+        threshold: float = 0.25,
+        user_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """
-        Executes dense pgvector retrieval matching Schema v2 resource_chunks.
-        Generates 768-dim embedding via Gemini text-embedding-004.
+        Executes single-pass hybrid search across indexed document resource chunks.
         """
-        query_embedding = await gemini_service.generate_embedding(query)
-        results: List[Dict[str, Any]] = []
+        if not query.strip():
+            return []
 
-        # 1. Attempt pgvector RPC search in Supabase if connected
-        if supabase_service.is_connected():
-            try:
-                rpc_res = supabase_service.client.rpc(
-                    "match_resource_chunks",
-                    {
-                        "query_embedding": query_embedding,
-                        "match_threshold": threshold,
-                        "match_count": top_k
-                    }
-                ).execute()
-                if rpc_res.data:
-                    for idx, row in enumerate(rpc_res.data, 1):
-                        meta = row.get("metadata") or {}
-                        results.append({
-                            "id": row.get("id"),
-                            "title": meta.get("title", "Resource Chunk"),
-                            "creator": meta.get("creator", "Expert Creator"),
-                            "category": meta.get("category", "General"),
-                            "url": meta.get("url", ""),
-                            "snippet": row.get("content", ""),
-                            "similarity": round(float(row.get("similarity", 0.0)), 3),
-                            "citationId": f"[{idx}]"
-                        })
-                    if results:
-                        return results
-            except Exception as e:
-                print(f"[RAGService] pgvector RPC warning: {e}")
+        # 1. Generate query embedding if provider is available
+        query_embedding = await llm_provider.generate_embedding(query, user_id=user_id)
 
-        # 2. In-memory / Fallback Hybrid Vector & Lexical Scoring
-        seed_chunks = db.resource_chunks
-        query_tokens = set(re.findall(r'\w+', query.lower()))
+        # 2. Fetch chunks from real database
+        async with async_session_factory() as session:
+            stmt = select(ResourceChunk, Document).outerjoin(
+                Document, ResourceChunk.document_id == Document.id
+            ).order_by(ResourceChunk.created_at.desc()).limit(50)
+            res = await session.execute(stmt)
+            rows = res.all()
 
-        scored = []
-        for idx, chunk in enumerate(seed_chunks, 1):
-            meta = chunk.get("metadata", {})
-            content = chunk.get("content", "")
-            title = meta.get("title", "")
-            creator = meta.get("creator", "")
+            if not rows:
+                return []
 
-            # Lexical overlap
-            tokens = re.findall(r'\w+', (title + " " + content + " " + creator).lower())
-            overlap = sum(1 for t in query_tokens if t in tokens)
-            lex_score = overlap / max(1, len(query_tokens))
+            scored_results = []
+            query_tokens = set(re.findall(r"\w+", query.lower()))
 
-            # Bonus for exact title/creator match
-            if any(t in title.lower() for t in query_tokens):
-                lex_score += 0.25
-            if any(t in creator.lower() for t in query_tokens):
-                lex_score += 0.20
+            for chunk, doc in rows:
+                content = chunk.content
+                content_lower = content.lower()
 
-            # Deterministic vector score simulation
-            chunk_embedding = await gemini_service.generate_embedding(content)
-            vec_sim = cosine_similarity(query_embedding, chunk_embedding)
+                # Lexical score (BM25 term overlap)
+                content_tokens = set(re.findall(r"\w+", content_lower))
+                overlap = len(query_tokens.intersection(content_tokens))
+                lexical_score = overlap / max(len(query_tokens), 1)
 
-            # Hybrid score (60% vector similarity + 40% lexical overlap)
-            hybrid_score = (vec_sim * 0.60) + (min(1.0, lex_score) * 0.40)
+                # Vector score
+                vector_score = 0.0
+                chunk_emb = (chunk.metadata_ or {}).get("embedding")
+                if query_embedding and chunk_emb:
+                    vector_score = cosine_similarity(query_embedding, chunk_emb)
 
-            if hybrid_score >= threshold or lex_score > 0:
-                scored.append({
-                    "id": chunk.get("id"),
-                    "title": title,
-                    "creator": creator,
-                    "category": meta.get("category", "AI/ML"),
-                    "url": meta.get("url", ""),
-                    "snippet": content,
-                    "similarity": round(float(hybrid_score), 3),
-                    "citationId": f"[{idx}]"
-                })
+                # Hybrid blend (65% vector + 35% lexical if vector available, else 100% lexical)
+                if query_embedding and chunk_emb:
+                    final_score = 0.65 * vector_score + 0.35 * lexical_score
+                else:
+                    final_score = lexical_score
 
-        scored.sort(key=lambda x: x["similarity"], reverse=True)
-        return scored[:top_k]
+                if final_score >= threshold or overlap > 0:
+                    doc_title = doc.title if doc else "Course Syllabus"
+                    page_num = chunk.page_number or 1
+                    scored_results.append({
+                        "id": chunk.id,
+                        "title": doc_title,
+                        "snippet": content[:350],
+                        "page_number": page_num,
+                        "source_page_ref": f"Page {page_num}",
+                        "score": round(final_score, 3),
+                        "similarity": round(final_score, 3)
+                    })
 
-    async def search_with_citations(self, query: str, top_k: int = 3) -> Dict[str, Any]:
-        """
-        Retrieves matching chunks and builds a formatted citation block for LLM prompts.
-        """
-        chunks = await self.search_knowledge(query, top_k=top_k)
-        if not chunks:
-            return {
-                "chunks": [],
-                "citation_text": "No specific external knowledge chunks retrieved.",
-                "sources": []
-            }
+            # Sort descending by score
+            scored_results.sort(key=lambda x: x["score"], reverse=True)
+            top_results = scored_results[:top_k]
 
-        citation_lines = []
-        sources = []
-        for c in chunks:
-            citation_lines.append(f"{c['citationId']} \"{c['title']}\" by {c['creator']}: {c['snippet']}")
-            sources.append({
-                "citation": c["citationId"],
-                "title": c["title"],
-                "creator": c["creator"],
-                "url": c["url"],
-                "score": c["similarity"]
-            })
+            # Assign citation IDs
+            for idx, item in enumerate(top_results, 1):
+                item["citationId"] = f"[{idx}]"
 
-        return {
-            "chunks": chunks,
-            "citation_text": "\n\n".join(citation_lines),
-            "sources": sources
-        }
+            return top_results
 
 rag_service = RAGService()

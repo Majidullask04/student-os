@@ -1,4 +1,16 @@
 services:
+  redis:
+    image: redis:7-alpine
+    container_name: student-os-redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
   backend:
     build:
       context: ./backend
@@ -7,15 +19,21 @@ services:
     container_name: student-os-backend
     ports:
       - "8000:8000"
-    env_file:
-      - .env
     environment:
       - PORT=8000
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
-      - JWT_SECRET=${JWT_SECRET:-dev-secret-key-1234567890}
+      - DATABASE_URL=${DATABASE_URL:-sqlite+aiosqlite:////app/student_os.db}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - JWT_SECRET=${JWT_SECRET:-student-os-jwt-secret-key-32-chars-min}
+      - BYOK_ENCRYPTION_KEY=${BYOK_ENCRYPTION_KEY:-student-os-default-32-byte-byok-key}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - CONTEXT_DEV_API_KEY=${CONTEXT_DEV_API_KEY:-}
+      - SUPABASE_URL=${SUPABASE_URL:-}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
+      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-}
+    depends_on:
+      redis:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -26,15 +44,19 @@ services:
   worker:
     image: student-os-backend:latest
     container_name: student-os-worker
-    command: python3 -c "import asyncio; print('Student OS Background Worker active...'); asyncio.run(asyncio.sleep(86400*365))"
-    env_file:
-      - .env
+    command: python3 -m arq app.workers.tasks.WorkerSettings
     environment:
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      - DATABASE_URL=${DATABASE_URL:-sqlite+aiosqlite:////app/student_os.db}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - JWT_SECRET=${JWT_SECRET:-student-os-jwt-secret-key-32-chars-min}
+      - BYOK_ENCRYPTION_KEY=${BYOK_ENCRYPTION_KEY:-student-os-default-32-byte-byok-key}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - CONTEXT_DEV_API_KEY=${CONTEXT_DEV_API_KEY:-}
     depends_on:
       backend:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
 
@@ -42,9 +64,11 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=${VITE_API_URL:-http://localhost:8000}
     container_name: student-os-frontend
     ports:
-      - "3030:80"
+      - "3000:80"
     depends_on:
       backend:
         condition: service_healthy

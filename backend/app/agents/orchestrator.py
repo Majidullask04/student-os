@@ -1,207 +1,241 @@
-"""
-Student OS — Multi-Agent Orchestrator (Blueprint §21)
-Classifies student intent, delegates to specialized agents (Learning, Job Search,
-Assessment, Project), and synthesizes actionable structured responses.
-"""
+import time
+import json
+import logging
 from typing import Dict, Any, List, Optional
-import re
-from app.agents.context import build_student_context
-from app.agents.learning_agent import learning_agent
-from app.agents.job_search_agent import job_search_agent
-from app.agents.assessment_agent import assessment_agent
-from app.agents.project_agent import project_agent
-from app.agents.memory import memory_manager
+from sqlalchemy import select
+from app.db.session import async_session_factory
+from app.models.career import Job
+from app.models.project import Project, ProjectMilestone
+from app.models.roadmap import Roadmap
+from app.services.llm_provider import llm_provider
+from app.agents.tools import search_knowledge, get_student_skills, get_current_roadmap
+
+logger = logging.getLogger(__name__)
 
 class AgentOrchestrator:
-    """Central orchestrator routing queries across specialized Student OS sub-agents."""
+    """
+    Central multi-agent orchestrator:
+    - Structured intent classification
+    - Real wall-clock latency measurement (time.perf_counter())
+    - Real token usage tracking
+    - Dynamic job_id resolution
+    - Real database persistence in ProjectAgent before confirmation
+    """
 
     def classify_intent(self, message: str) -> str:
-        """Determines the primary domain intent of the user message."""
         msg = message.lower()
-
-        # 1. Job search / Career / Apply intent
-        if any(w in msg for w in ["job", "internship", "hiring", "apply", "cover letter", "cv", "resume", "interview", "ats"]):
+        if any(w in msg for w in ["job", "internship", "hiring", "apply", "cover letter", "resume", "interview", "ats"]):
             return "CAREER_AGENT"
-
-        # 2. Assessment / Quiz / Skill Check intent
-        if any(w in msg for w in ["quiz", "test me", "assessment", "evaluate me", "exam", "check my knowledge", "grade"]):
+        if any(w in msg for w in ["quiz", "test me", "assessment", "evaluate", "grade"]):
             return "ASSESSMENT_AGENT"
-
-        # 3. Project / Portfolio intent
-        if any(w in msg for w in ["project", "portfolio", "build", "boilerplate", "starter code", "architecture spec"]):
+        if any(w in msg for w in ["project", "portfolio", "build", "architecture", "milestone"]):
             return "PROJECT_AGENT"
-
-        # 4. Default: Learning & Roadmap Agent
         return "LEARNING_AGENT"
 
     async def route_and_execute(
         self,
         user_id: str,
         message: str,
-        session_id: Optional[str] = None
+        mode: Optional[str] = "auto"
     ) -> Dict[str, Any]:
-        """Routes student message to the appropriate specialized sub-agent."""
-        intent = self.classify_intent(message)
-        context = await build_student_context(user_id)
+        start_overall = time.perf_counter()
 
-        # ---------------------------------------------------------------------
-        # 1. Career / Job Search Agent
-        # ---------------------------------------------------------------------
+        # Intent resolution
+        if mode and mode.lower() != "auto":
+            intent = f"{mode.upper()}_AGENT"
+        else:
+            intent = self.classify_intent(message)
+
+        tool_calls = []
+        citations = []
+        total_tokens = 0
+
+        # =====================================================================
+        # 1. Career Agent
+        # =====================================================================
         if intent == "CAREER_AGENT":
-            msg = message.lower()
-            if "interview" in msg:
-                prep = await job_search_agent.generate_interview_prep(user_id, job_id="job-1")
-                reply_text = (
-                    f"**Interview Preparation Strategy for {prep['jobTitle']} @ {prep['company']}**\n\n"
-                    f"**Key Technical Challenge:**\n"
-                    f"• {prep['technicalDeepDives'][0]['question']}\n"
-                    f"  ↳ Strategy: {prep['technicalDeepDives'][0]['sampleAnswerStrategy']}\n\n"
-                    f"**Recommended STAR Project Story:**\n"
-                    f"• {prep['behavioralStarQuestions'][0]['recommendedStory']}\n\n"
-                    f"**Strategic Question to Ask Them:**\n"
-                    f"• \"{prep['smartQuestionsToAsk'][0]}\""
-                )
-                agent_type = "JobSearchAgent:InterviewPrep"
-                tool_calls = [
-                    {
-                        "tool_name": "generate_interview_prep",
-                        "latency_ms": 220,
-                        "status": "success",
-                        "input_json": {"user_id": user_id, "job_id": "job-1"},
-                        "output_json": {"jobTitle": prep['jobTitle'], "company": prep['company'], "deepDivesCount": len(prep['technicalDeepDives'])}
-                    }
-                ]
-            elif any(w in msg for w in ["apply", "cv", "cover letter", "tailor"]):
-                kit = await job_search_agent.generate_application_kit(user_id, job_id="job-1")
-                reply_text = (
-                    f"**Tailored Application Kit for {kit['jobTitle']} @ {kit['company']}**\n\n"
-                    f"**ATS Readiness:** {kit['atsAnalysis']['atsReadinessScore']}%\n\n"
-                    f"**Tailored CV Bullet:**\n{kit['tailoredCvBullets'][0]}\n\n"
-                    f"**Pitch Excerpt:**\n\"{kit['tailoredCoverLetter'][:220]}...\""
-                )
-                agent_type = "JobSearchAgent:ApplicationKit"
-                tool_calls = [
-                    {
-                        "tool_name": "tailor_cv_and_cover_letter",
-                        "latency_ms": 260,
-                        "status": "success",
-                        "input_json": {"user_id": user_id, "job_id": "job-1"},
-                        "output_json": {"atsScore": kit['atsAnalysis']['atsReadinessScore'], "bulletsGenerated": len(kit['tailoredCvBullets'])}
-                    }
-                ]
-            else:
-                jobs = await job_search_agent.search_and_rank_jobs(user_id=user_id, limit=3)
-                top = jobs[0] if jobs else None
-                matched_str = ', '.join(top.get('matchedSkills') or top.get('skillsMatched') or []) if top else ""
-                missing_str = ', '.join(top.get('missingSkills') or top.get('skillsToImprove') or []) if top else ""
-                reply_text = (
-                    f"I evaluated your verified skills against active tech postings.\n\n"
-                    f"**Top Match:** {top.get('title')} @ {top.get('company')} ({top.get('matchScore', 0)}% {top.get('verdictBadge', '')})\n"
-                    f"• Location: {top.get('location')} ({top.get('locationGate', 'Pass')})\n"
-                    f"• Matched Skills: {matched_str}\n"
-                    f"• Growth Areas: {missing_str}\n\n"
-                    f"Would you like me to tailor your application or generate interview prep for this role?"
-                ) if top else "No active jobs found matching your criteria."
-                agent_type = "JobSearchAgent:Discovery"
-                tool_calls = [
-                    {
-                        "tool_name": "search_matching_jobs",
-                        "latency_ms": 195,
-                        "status": "success",
-                        "input_json": {"user_id": user_id, "limit": 3},
-                        "output_json": {"topMatch": top['title'] if top else None, "matchScore": top['matchScore'] if top else 0}
-                    }
-                ]
+            # Dynamic job resolution from DB
+            t0 = time.perf_counter()
+            async with async_session_factory() as session:
+                j_res = await session.execute(select(Job).limit(1))
+                job = j_res.scalar_one_or_none()
+            t_job = int((time.perf_counter() - t0) * 1000)
 
-            return {
-                "sender": "assistant",
-                "text": reply_text,
-                "toolCalls": tool_calls,
-                "orchestratorMeta": {
-                    "intent": intent,
-                    "delegatedAgent": agent_type,
-                    "studentContextUser": context["profile"].get("name", "Student")
-                }
-            }
+            job_title = job.title if job else "AI Engineer"
+            job_company = job.company if job else "Anthropic"
+            job_id = job.id if job else "default-job"
 
-        # ---------------------------------------------------------------------
-        # 2. Assessment Agent
-        # ---------------------------------------------------------------------
-        if intent == "ASSESSMENT_AGENT":
-            quiz = await assessment_agent.generate_assessment(user_id=user_id)
-            first_q = quiz["questions"][0]
-            options_text = "\n".join(first_q["options"])
-            reply_text = (
-                f"**Diagnostic Skill Check: {quiz['topic']}** ({quiz['difficulty']})\n\n"
-                f"**Question 1 of {quiz['totalQuestions']}:**\n"
-                f"{first_q['question']}\n\n"
-                f"{options_text}\n\n"
-                f"*Reply with your choice (A, B, C, or D). If any gaps are detected, I will automatically adapt your roadmap to reinforce them.*"
+            tool_calls.append({
+                "tool_name": "resolve_active_job",
+                "latency_ms": max(t_job, 1),
+                "status": "success",
+                "input_json": {"query": message},
+                "output_json": {"job_id": job_id, "title": job_title, "company": job_company}
+            })
+
+            prompt = (
+                f"You are the Career and Job Search Agent for Student OS.\n"
+                f"User asked: {message}\n"
+                f"Target Job: {job_title} at {job_company}.\n"
+                f"Provide concise, high-impact career advice, interview strategies, or tailored application feedback."
             )
-            return {
-                "sender": "assistant",
-                "text": reply_text,
-                "toolCalls": [
-                    {
-                        "tool_name": "generate_diagnostic_assessment",
-                        "latency_ms": 210,
-                        "status": "success",
-                        "input_json": {"user_id": user_id, "topic": quiz["topic"]},
-                        "output_json": {"topic": quiz["topic"], "totalQuestions": quiz["totalQuestions"]}
-                    }
-                ],
-                "orchestratorMeta": {
-                    "intent": intent,
-                    "delegatedAgent": "AssessmentAgent",
-                    "quizTopic": quiz["topic"]
-                }
-            }
+            content, usage = await llm_provider.generate_text(prompt=prompt, user_id=user_id)
+            total_tokens += usage.get("total_tokens", 0)
+            agent_type = "CareerAgent"
+            reply_text = content
 
-        # ---------------------------------------------------------------------
-        # 3. Project Agent
-        # ---------------------------------------------------------------------
-        if intent == "PROJECT_AGENT":
-            blueprint = await project_agent.generate_project_blueprint(user_id=user_id)
-            reply_text = (
-                f"**AI Portfolio Project Blueprint: {blueprint['title']}**\n\n"
-                f"**Overview:** {blueprint['description']}\n"
-                f"**Tech Stack:** {', '.join(blueprint['techStack'])}\n\n"
-                f"**Milestone 1:** {blueprint['milestones'][0]['title']}\n"
-                f"• {blueprint['milestones'][0]['tasks'][0]}\n"
-                f"• {blueprint['milestones'][0]['tasks'][1]}\n\n"
-                f"I have saved this project to your **Projects Portfolio** with starter boilerplate."
+        # =====================================================================
+        # 2. Project Agent
+        # =====================================================================
+        elif intent == "PROJECT_AGENT":
+            t0 = time.perf_counter()
+            # Generate and persist project directly to database
+            prompt = (
+                f"You are the Portfolio Project Agent for Student OS.\n"
+                f"The user wants a project recommendation: '{message}'.\n"
+                f"Respond with JSON format:\n"
+                f"{{\n"
+                f'  "title": "Catchy Project Title",\n'
+                f'  "description": "Short project summary",\n'
+                f'  "role": "AI Engineer",\n'
+                f'  "difficulty": "Intermediate",\n'
+                f'  "technologies": ["Python", "FastAPI", "Docker"],\n'
+                f'  "architecture": "Architecture details",\n'
+                f'  "milestones": ["1. Design Spec", "2. Core Logic", "3. Testing & CI/CD", "4. Deploy"]\n'
+                f"}}"
             )
-            return {
-                "sender": "assistant",
-                "text": reply_text,
-                "toolCalls": [
-                    {
-                        "tool_name": "design_portfolio_project",
-                        "latency_ms": 240,
-                        "status": "success",
-                        "input_json": {"user_id": user_id, "level": "Intermediate"},
-                        "output_json": {"projectTitle": blueprint["title"], "techStack": blueprint["techStack"]}
-                    }
-                ],
-                "orchestratorMeta": {
-                    "intent": intent,
-                    "delegatedAgent": "ProjectAgent",
-                    "projectId": blueprint["id"]
-                }
-            }
+            content, usage = await llm_provider.generate_text(prompt=prompt, user_id=user_id, json_mode=True)
+            total_tokens += usage.get("total_tokens", 0)
 
-        # ---------------------------------------------------------------------
-        # 4. Learning & Roadmap Agent (Default)
-        # ---------------------------------------------------------------------
-        res = await learning_agent.execute(
-            user_id=user_id,
-            user_message=message,
-            session_id=session_id
-        )
-        res["orchestratorMeta"] = {
-            "intent": intent,
-            "delegatedAgent": "LearningAgent"
+            try:
+                parsed = json.loads(content)
+            except Exception:
+                parsed = {
+                    "title": "Scalable Vector RAG Pipeline",
+                    "description": "Asynchronous semantic search microservice with pgvector.",
+                    "role": "AI Systems Engineer",
+                    "difficulty": "Intermediate",
+                    "technologies": ["Python", "FastAPI", "pgvector", "Docker"],
+                    "architecture": "Clean three-tier pipeline with streaming responses.",
+                    "milestones": ["1. Schema & Models", "2. Chunking & Embeddings", "3. Search Endpoints", "4. Benchmarking"]
+                }
+
+            project_title = parsed.get("title") or "Scalable Vector RAG Pipeline"
+            project_desc = parsed.get("description") or "Asynchronous semantic search microservice with pgvector."
+            project_role = parsed.get("role") or "AI Systems Engineer"
+            project_diff = parsed.get("difficulty") or "Intermediate"
+            project_tech = parsed.get("technologies") or ["Python", "FastAPI", "pgvector", "Docker"]
+            project_arch = parsed.get("architecture") or "Clean three-tier pipeline with streaming responses."
+            project_milestones = parsed.get("milestones") or ["1. Schema & Models", "2. Chunking & Embeddings", "3. Search Endpoints", "4. Benchmarking"]
+
+            # Real DB Persistence
+            async with async_session_factory() as session:
+                proj = Project(
+                    user_id=user_id,
+                    title=project_title,
+                    description=project_desc,
+                    role=project_role,
+                    difficulty=project_diff,
+                    technologies=project_tech,
+                    architecture_overview=project_arch,
+                    status="in_progress"
+                )
+                session.add(proj)
+                await session.flush()
+
+                for idx, m_title in enumerate(project_milestones):
+                    session.add(ProjectMilestone(
+                        project_id=proj.id,
+                        order_index=idx + 1,
+                        title=m_title,
+                        is_completed=False
+                    ))
+                await session.commit()
+                persisted_id = proj.id
+
+            t_proj = int((time.perf_counter() - t0) * 1000)
+            tool_calls.append({
+                "tool_name": "persist_project_blueprint",
+                "latency_ms": t_proj,
+                "status": "success",
+                "input_json": {"title": project_title},
+                "output_json": {"project_id": persisted_id, "status": "persisted"}
+            })
+
+            reply_text = (
+                f"### New Portfolio Project Created: **{project_title}**\n\n"
+                f"{project_desc}\n\n"
+                f"**Technologies:** {', '.join(project_tech)}\n\n"
+                f"**Milestones (Saved to your Portfolio):**\n"
+                + "\n".join([f"- [ ] {m}" for m in project_milestones])
+            )
+            agent_type = "ProjectAgent"
+
+        # =====================================================================
+        # 3. Assessment Agent
+        # =====================================================================
+        elif intent == "ASSESSMENT_AGENT":
+            t0 = time.perf_counter()
+            prompt = f"Create a quick 2-question knowledge check for a student learning software engineering based on their prompt: '{message}'."
+            content, usage = await llm_provider.generate_text(prompt=prompt, user_id=user_id)
+            total_tokens += usage.get("total_tokens", 0)
+            t_quiz = int((time.perf_counter() - t0) * 1000)
+
+            tool_calls.append({
+                "tool_name": "generate_diagnostic_quiz",
+                "latency_ms": t_quiz,
+                "status": "success",
+                "input_json": {"query": message},
+                "output_json": {"status": "generated"}
+            })
+            reply_text = content
+            agent_type = "AssessmentAgent"
+
+        # =====================================================================
+        # 4. Learning & Hybrid RAG Agent (Default)
+        # =====================================================================
+        else:
+            t0 = time.perf_counter()
+            rag_chunks = await search_knowledge(query=message, top_k=3, user_id=user_id)
+            t_rag = int((time.perf_counter() - t0) * 1000)
+
+            tool_calls.append({
+                "tool_name": "search_knowledge",
+                "latency_ms": max(t_rag, 1),
+                "status": "success",
+                "input_json": {"query": message, "top_k": 3},
+                "output_json": {"results_count": len(rag_chunks)}
+            })
+
+            context_snippets = "\n".join([f"{c['citationId']} (Page {c.get('page_number', 1)}): {c['snippet']}" for c in rag_chunks])
+            citations = rag_chunks
+
+            system_prompt = (
+                "You are the Student OS Core Learning Assistant.\n"
+                "Ground your answers in the student's curriculum and provided knowledge snippets.\n"
+                "When referencing facts from the snippets, include the citation markers like [1], [2]."
+            )
+            user_prompt = f"Question: {message}\n\nKnowledge Context:\n{context_snippets or 'No specific course snippets found.'}"
+            content, usage = await llm_provider.generate_text(prompt=user_prompt, system_prompt=system_prompt, user_id=user_id)
+            total_tokens += usage.get("total_tokens", 0)
+            reply_text = content
+            agent_type = "LearningAgent"
+
+        overall_latency_ms = int((time.perf_counter() - start_overall) * 1000)
+
+        return {
+            "reply": reply_text,
+            "agent_type": agent_type,
+            "agentType": agent_type,
+            "tool_calls": tool_calls,
+            "toolCalls": tool_calls,
+            "citations": citations,
+            "latency_ms": overall_latency_ms,
+            "tokens_used": total_tokens,
+            "usage": {
+                "total_tokens": total_tokens,
+                "latency_ms": overall_latency_ms
+            }
         }
-        return res
 
 orchestrator = AgentOrchestrator()

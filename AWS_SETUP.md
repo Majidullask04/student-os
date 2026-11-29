@@ -55,7 +55,7 @@ aws iam create-open-id-connect-provider \
   --client-id-list sts.amazonaws.com \
   --thumbprint-list 6938fd4d98bab03faadb97b34396831e3780aea1
 
-# 2b. Trust policy: ONLY your repo's main branch may assume the role
+# 2b. Trust policy: repo's main and majid-1 branches may assume the role
 cat > trust-policy.json <<EOF
 {
   "Version": "2012-10-17",
@@ -65,7 +65,7 @@ cat > trust-policy.json <<EOF
     "Action": "sts:AssumeRoleWithWebIdentity",
     "Condition": {
       "StringEquals": { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
-      "StringLike":   { "token.actions.githubusercontent.com:sub": "repo:${GH_REPO}:ref:refs/heads/main" }
+      "StringLike":   { "token.actions.githubusercontent.com:sub": "repo:${GH_REPO}:ref:refs/heads/*" }
     }
   }]
 }

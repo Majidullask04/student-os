@@ -260,7 +260,9 @@ export const RoadmapGraphCanvas: React.FC<RoadmapGraphCanvasProps> = ({
             return (
               <div 
                 key={stage.id} 
-                ref={(el) => (stageRefs.current[stage.id] = el)}
+                ref={(el) => {
+                  stageRefs.current[stage.id] = el;
+                }}
                 className="relative flex flex-col items-center"
               >
                 {/* Stage Milestone Hub */}

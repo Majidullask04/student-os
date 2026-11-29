@@ -105,7 +105,7 @@ export const RoadmapNodeDrawer: React.FC<RoadmapNodeDrawerProps> = ({
       origin: { y: 0.6 },
       colors: ['#10B981', '#059669', '#34D399', '#D97706', '#6366F1']
     });
-    success('Topic Mastered! 🎉', `You completed "${node.title}". Progress recorded.`);
+    success('Topic Mastered', `You completed "${node.title}". Progress recorded.`);
   };
 
   const handleSetFocus = () => {
@@ -734,7 +734,7 @@ export const RoadmapNodeDrawer: React.FC<RoadmapNodeDrawerProps> = ({
                         const score = calculateQuizScore();
                         if (score.correct === score.total) {
                           confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 } });
-                          success('Perfect Score! 🌟', 'You nailed all diagnostic questions.');
+                          success('Perfect Score', 'You nailed all diagnostic questions.');
                         }
                       }}
                       disabled={Object.keys(selectedAnswers).length < node.quiz.length}

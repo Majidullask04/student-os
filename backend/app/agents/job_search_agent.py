@@ -127,19 +127,19 @@ class JobSearchAgent:
         # Verdict Bands
         if overall_score >= 75:
             verdict = "Strong Fit"
-            verdict_badge = "🔥 High Match"
+            verdict_badge = "High Match"
             recommendation = "High priority application. Tailor your CV and apply immediately."
         elif overall_score >= 60:
             verdict = "Good Fit"
-            verdict_badge = "✅ Good Fit"
+            verdict_badge = "Good Fit"
             recommendation = "Solid contender. Emphasize your verified projects to address minor skill gaps."
         elif overall_score >= 45:
             verdict = "Moderate Fit"
-            verdict_badge = "⚡ Moderate"
+            verdict_badge = "Moderate"
             recommendation = "Reach role. Complete active roadmap milestones before applying to maximize interview odds."
         else:
             verdict = "Weak Fit"
-            verdict_badge = "⚠️ Significant Gap"
+            verdict_badge = "Significant Gap"
             recommendation = "Major prerequisite gaps. Focus on foundational curriculum first."
 
         return {

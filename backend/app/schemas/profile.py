@@ -33,7 +33,7 @@ class ProfileUpdate(BaseModel):
         extra = "allow"
 
 class ProfileResponse(BaseModel):
-    id: str = "user-1"
+    id: str
     name: str = "Student"
     email: str = "student@studentos.dev"
     goal: Optional[str] = "AI Engineer"

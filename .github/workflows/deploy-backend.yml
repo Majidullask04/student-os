@@ -1,22 +1,13 @@
-# .github/workflows/deploy-backend.yml
-#
-# main branch push  ->  run tests  ->  build Docker image  ->  push to ECR
-#
-# Required GitHub settings:
-#   Secret  AWS_ROLE_ARN            IAM role GitHub assumes via OIDC (no stored keys)
-#   Variable AWS_REGION             optional, defaults to ap-south-1
-
 name: Deploy backend to AWS
 
 on:
   push:
-    branches: [majid-1]
+    branches: [main, majid-1]
     paths:
       - "backend/**"
       - ".github/workflows/deploy-backend.yml"
   workflow_dispatch: {}
 
-# Never run two deployments at once
 concurrency:
   group: deploy-backend
   cancel-in-progress: false
@@ -31,7 +22,7 @@ env:
 
 jobs:
   test:
-    name: Backend tests
+    name: Backend tests (pytest)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,16 +39,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run all test suites
+      - name: Run pytest test suites
         working-directory: backend
         env:
           PYTHONPATH: .
         run: |
-          python tests/test_agent_flow.py
-          python tests/test_job_search_agent.py
-          python tests/test_adaptive_loop.py
-          python tests/test_personalization_eval.py
-          python tests/test_schema_v2_and_rag.py
+          pytest
 
   deploy:
     name: Build and push backend image to ECR

@@ -26,7 +26,8 @@ export interface Skill {
   name: string;
   category: string;
   proficiency: number; // 0 to 100
-  level: 'Beginner' | 'Intermediate' | 'Advanced';
+  level?: 'Beginner' | 'Intermediate' | 'Advanced';
+  verified?: boolean;
   icon?: string;
 }
 
