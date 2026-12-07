@@ -40,11 +40,11 @@ export const App: React.FC = () => {
             {/* Public Authentication Routes */}
             <Route path="/login" element={<Login />} />
 
-            {/* Protected Routes (Supabase Session or Demo Guest) */}
+            {/* Protected routes */}
             <Route element={<ProtectedRoute />}>
               <Route path="/onboarding" element={<Onboarding />} />
 
-              {/* Main Application with Fixed Dark Navy Sidebar & Shell */}
+              {/* Application shell */}
               <Route element={<AppLayout />}>
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/roadmap" element={<Roadmap />} />

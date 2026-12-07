@@ -18,23 +18,6 @@ import { notificationsApi } from './notifications';
 import { agentApi } from './agent';
 import { assessmentApi } from './assessment';
 import { getAuthHeader, setAuthToken, apiClient } from './client';
-import { Profile } from '../types';
-
-export function getDynamicFallbackProfile(user?: any): Profile {
-  return {
-    id: user?.id || 'student-current',
-    name: user?.name || user?.user_metadata?.full_name || 'Student',
-    email: user?.email || '',
-    goal: 'AI Engineer',
-    targetRole: 'AI Engineer',
-    level: 'Intermediate',
-    interests: ['Artificial Intelligence', 'Fullstack Systems'],
-    timeCommitmentHours: 10,
-    skills: [],
-    followedCreatorIds: [],
-    onboardingCompleted: true,
-  };
-}
 
 export const api = {
   // Identity & Auth
@@ -48,14 +31,11 @@ export const api = {
   signup: authApi.signup,
   logout: authApi.logout,
   isOnboarded: async (): Promise<boolean> => {
-    try {
-      const p = await authApi.getProfile();
-      return Boolean(p.onboardingCompleted ?? (p as any).onboarding_completed);
-    } catch {
-      return false;
-    }
+    const profile = await authApi.getProfile();
+    return Boolean(
+      profile.onboardingCompleted ?? (profile as any).onboarding_completed
+    );
   },
-  getDynamicFallbackProfile,
 
   // Roadmaps & Tasks
   getRoadmap: roadmapApi.getActiveRoadmap,
@@ -97,17 +77,17 @@ export const api = {
   generateProject: projectsApi.generateProject,
   toggleMilestone: projectsApi.toggleMilestone,
   connectGithubRepo: async (repoUrl: string) => {
-    const parts = repoUrl.replace('https://github.com/', '').split('/');
-    const name = parts[1] || parts[0] || 'Connected Repo';
+    const cleaned = repoUrl.trim().replace(/\/+$/, '');
+    const parts = cleaned.replace('https://github.com/', '').split('/');
+    const name = parts[1] || parts[0] || 'Linked repository';
     return projectsApi.createProject({
       title: name,
-      description: `Synced from GitHub repository: ${repoUrl}`,
-      githubUrl: repoUrl,
+      description: `Repository linked as proof of work: ${cleaned}`,
+      githubUrl: cleaned,
       status: 'In Progress',
-      techStack: ['GitHub', 'TypeScript', 'Python'],
+      techStack: [],
       difficulty: 'Intermediate',
-      category: 'Engineering',
-      progress: 10,
+      category: 'Portfolio',
     });
   },
   generateProjectBlueprint: async (topic?: string) => {
@@ -170,9 +150,7 @@ export const api = {
   // Progress & Telemetry
   getProgressMetrics: progressApi.getProgressMetrics,
   getProgressSummary: progressApi.getProgressSummary,
-  getTodaysFocus: async () => [],
-  toggleFocusItem: async (_id: string): Promise<any[]> => [],
-  getActivityLog: async () => [],
+  getActivityLog: progressApi.getActivityLog,
 
   // Notifications
   getNotifications: notificationsApi.listNotifications,

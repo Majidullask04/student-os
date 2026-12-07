@@ -22,8 +22,7 @@ export default defineConfig({
       'clsx',
       'tailwind-merge',
       '@tanstack/react-query',
-      '@supabase/supabase-js',
-      'canvas-confetti'
+      '@supabase/supabase-js'
     ],
   },
   resolve: {

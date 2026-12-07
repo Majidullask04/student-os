@@ -10,6 +10,7 @@ from app.models.roadmap import Roadmap, RoadmapTask
 from app.models.auth import UserSkill, Profile
 from app.models.assessment import AssessmentAttempt
 from app.models.observability import ActivityLog
+from app.models.project import Project
 
 router = APIRouter(prefix="/progress", tags=["progress"])
 
@@ -101,15 +102,75 @@ async def get_progress_summary(
         for s in skills
     ]
 
+    # 7. Task totals for the active roadmap
+    task_total_stmt = select(func.count(RoadmapTask.id)).where(
+        RoadmapTask.user_id == user_id
+    )
+    total_topics = (await db.execute(task_total_stmt)).scalar() or 0
+
+    completed_topics_stmt = select(func.count(RoadmapTask.id)).where(
+        RoadmapTask.user_id == user_id,
+        RoadmapTask.completed.is_(True)
+    )
+    completed_topics = (await db.execute(completed_topics_stmt)).scalar() or 0
+
+    # 8. Project counts
+    project_total_stmt = select(func.count(Project.id)).where(Project.user_id == user_id)
+    projects_count = (await db.execute(project_total_stmt)).scalar() or 0
+
+    active_project_stmt = select(func.count(Project.id)).where(
+        Project.user_id == user_id,
+        Project.status == "in_progress"
+    )
+    active_projects = (await db.execute(active_project_stmt)).scalar() or 0
+
     return {
         "streak": streak,
         "studyHours": study_hours,
         "study_hours": study_hours,
         "roadmapPercentage": roadmap_pct,
         "roadmap_percentage": roadmap_pct,
-        "completedTasks": sum(1 for l in logs if l.activity_type == "task_completion"),
+        "completedTasks": completed_topics,
+        "completed_tasks": completed_topics,
+        "totalTopics": total_topics,
+        "total_topics": total_topics,
+        "projectsCount": projects_count,
+        "projects_count": projects_count,
+        "activeProjects": active_projects,
+        "active_projects": active_projects,
         "totalXp": sum(l.xp_earned for l in logs),
         "heatmap": heatmap,
         "assessmentTrend": assessment_trend,
         "skillRadar": skill_radar
     }
+
+
+@router.get("/activity")
+async def get_activity_log(
+    limit: int = 50,
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Returns the user's real activity log, newest first."""
+    user_id = user["id"]
+    stmt = (
+        select(ActivityLog)
+        .where(ActivityLog.user_id == user_id)
+        .order_by(ActivityLog.occurred_on.desc())
+        .limit(min(max(limit, 1), 200))
+    )
+    logs = (await db.execute(stmt)).scalars().all()
+    return [
+        {
+            "id": log.id,
+            "type": log.activity_type,
+            "title": log.title,
+            "durationMins": log.duration_mins,
+            "duration_mins": log.duration_mins,
+            "xp": log.xp_earned,
+            "xp_earned": log.xp_earned,
+            "date": log.occurred_on.isoformat(),
+            "occurredOn": log.occurred_on.isoformat(),
+        }
+        for log in logs
+    ]

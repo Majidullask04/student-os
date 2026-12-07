@@ -88,6 +88,7 @@ async def _hydrate_roadmap(roadmap: Roadmap, db: AsyncSession) -> Dict[str, Any]
         mod_pct = int((completed_in_mod / len(tasks)) * 100) if tasks else 0
         stages_out.append({
             "id": m.id,
+            "number": m.stage_number,
             "stageNumber": m.stage_number,
             "stage_number": m.stage_number,
             "title": m.title,

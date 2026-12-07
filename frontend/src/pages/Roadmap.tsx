@@ -1,450 +1,680 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Map, 
-  Sparkles, 
-  SlidersHorizontal, 
-  BookOpen, 
-  Flame, 
-  Target, 
-  CheckCircle2, 
-  Layers, 
-  Compass,
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
   ArrowRight,
-  TrendingUp,
-  Award,
-  Zap,
-  Download,
-  Share2,
-  Check,
-  RotateCcw
+  BookOpen,
+  CalendarClock,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  Clock,
+  FileText,
+  Layers,
+  Plus,
+  Target,
+  Upload,
+  AlertCircle,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
+import { Skeleton } from '../components/ui/Skeleton';
+import { ErrorState } from '../components/ui/ErrorState';
+import { EmptyState } from '../components/ui/EmptyState';
 import { useToast } from '../components/ui/Toast';
+import { RoadmapUploadModal } from '../components/roadmap/RoadmapUploadModal';
 import { api } from '../services/api';
-import confetti from 'canvas-confetti';
+import type { Roadmap as RoadmapType, RoadmapModule, RoadmapTask } from '../types';
 
-import { ALL_ROADMAPS, TechRoadmap, RoadmapNodeData } from '../data/roadmapsData';
-import { RoadmapGoalSelector } from '../components/roadmap/RoadmapGoalSelector';
-import { RoadmapGraphCanvas } from '../components/roadmap/RoadmapGraphCanvas';
-import { RoadmapSyllabusView } from '../components/roadmap/RoadmapSyllabusView';
-import { RoadmapNodeDrawer } from '../components/roadmap/RoadmapNodeDrawer';
-import { RoadmapCustomizeModal } from '../components/roadmap/RoadmapCustomizeModal';
+interface RoadmapSummary {
+  id: string;
+  title: string;
+  targetRole?: string;
+  isActive: boolean;
+  overallPercentage: number;
+  sourceType?: string;
+}
+
+function moduleStatusStyle(status: string) {
+  if (status === 'Completed') return 'badge badge-success';
+  if (status === 'In Progress') return 'badge badge-accent';
+  return 'badge';
+}
+
+function TaskRow({
+  task,
+  busy,
+  onToggle,
+}: {
+  task: RoadmapTask;
+  busy: boolean;
+  onToggle: (task: RoadmapTask) => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onToggle(task)}
+        disabled={busy}
+        className="flex w-full items-start gap-3 py-3 text-left transition-colors hover:bg-well/40 disabled:opacity-60"
+        aria-pressed={task.completed}
+      >
+        <span className="mt-0.5 shrink-0">
+          {task.completed ? (
+            <CheckCircle2 className="h-[18px] w-[18px] text-success" strokeWidth={1.75} />
+          ) : (
+            <Circle className="h-[18px] w-[18px] text-line-strong" strokeWidth={1.75} />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span
+            className={`block text-[13px] ${
+              task.completed
+                ? 'text-ink-muted line-through'
+                : 'font-medium text-ink'
+            }`}
+          >
+            {task.title}
+          </span>
+          {task.description && (
+            <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-soft">
+              {task.description}
+            </span>
+          )}
+          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-ink-muted">
+            <span className="badge h-4 px-1.5 text-[10px]">{task.type || 'Task'}</span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3 w-3" strokeWidth={1.75} />
+              {task.estimatedHours}h
+            </span>
+            {task.source_page_ref && (
+              <span className="inline-flex items-center gap-1 font-mono">
+                <FileText className="h-3 w-3" strokeWidth={1.75} />
+                {task.source_page_ref}
+              </span>
+            )}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
 
 export const Roadmap: React.FC = () => {
-  const { success, info } = useToast();
+  const { success, error: toastError } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // 1. Current Active Roadmap Track
-  const [selectedRoadmapId, setSelectedRoadmapId] = useState<string>(() => {
-    const saved = localStorage.getItem('student_os_active_roadmap_id');
-    if (saved && ALL_ROADMAPS[saved]) return saved;
-    return 'frontend';
-  });
+  const [roadmaps, setRoadmaps] = useState<RoadmapSummary[]>([]);
+  const [roadmap, setRoadmap] = useState<RoadmapType | null>(null);
+  const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
 
-  // 2. View Mode (Visual Graph canvas vs Structured Syllabus)
-  const [viewMode, setViewMode] = useState<'graph' | 'syllabus'>(() => {
-    return (localStorage.getItem('student_os_roadmap_view_mode') as any) || 'graph';
-  });
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadingRoadmap, setLoadingRoadmap] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const [roadmapError, setRoadmapError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<string | null>(null);
+  const [busyTask, setBusyTask] = useState<string | null>(null);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const uploadRequested = searchParams.get('upload') === '1';
+  const uploadDialogOpen = isUploadOpen || uploadRequested;
 
-  // 3. Search & Filter State
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [difficultyFilter, setDifficultyFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-
-  // 4. Selected Node for Deep Dive Drawer
-  const [selectedNode, setSelectedNode] = useState<RoadmapNodeData | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
-
-  // 5. Customize Pace Modal
-  const [isCustomizeModalOpen, setIsCustomizeModalOpen] = useState<boolean>(false);
-
-  // 6. Node Statuses Storage & Checklist tracking (persisted locally)
-  const [nodeStatuses, setNodeStatuses] = useState<Record<string, RoadmapNodeData['status']>>(() => {
-    const saved = localStorage.getItem('student_os_node_statuses');
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
+  const loadList = useCallback(async () => {
+    setLoadingList(true);
+    setListError(null);
+    try {
+      const list = await api.listRoadmaps();
+      const normalized: RoadmapSummary[] = (list || []).map((item: any) => ({
+        id: item.id,
+        title: item.title,
+        targetRole: item.targetRole || item.target_role,
+        isActive: Boolean(item.isActive ?? item.is_active),
+        overallPercentage: Math.round(
+          item.overallPercentage ?? item.progress_pct ?? 0
+        ),
+        sourceType: item.sourceType || item.source_type,
+      }));
+      setRoadmaps(normalized);
+    } catch (err) {
+      setListError(
+        err instanceof Error ? err.message : 'Could not load your roadmaps.'
+      );
+    } finally {
+      setLoadingList(false);
     }
-    return {};
-  });
-
-  const [completedChecklist, setCompletedChecklist] = useState<Record<string, boolean>>(() => {
-    const saved = localStorage.getItem('student_os_node_checklist');
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    return {};
-  });
-
-  // Load user profile on mount to sync initial goal if available
-  useEffect(() => {
-    api.getProfile().then(profile => {
-      if (profile?.goal) {
-        const goalLower = profile.goal.toLowerCase();
-        let matchedId = 'frontend';
-        if (goalLower.includes('front')) matchedId = 'frontend';
-        else if (goalLower.includes('back')) matchedId = 'backend';
-        else if (goalLower.includes('full')) matchedId = 'fullstack';
-        else if (goalLower.includes('ai') || goalLower.includes('ml')) matchedId = 'ai-engineer';
-        else if (goalLower.includes('devops') || goalLower.includes('cloud')) matchedId = 'devops';
-        else if (goalLower.includes('dsa') || goalLower.includes('algorithm')) matchedId = 'dsa-cs';
-        else if (goalLower.includes('system')) matchedId = 'system-design';
-
-        if (!localStorage.getItem('student_os_active_roadmap_id')) {
-          setSelectedRoadmapId(matchedId);
-        }
-      }
-    }).catch(() => {});
   }, []);
 
-  const currentRoadmap: TechRoadmap = ALL_ROADMAPS[selectedRoadmapId] || ALL_ROADMAPS['frontend'];
+  const loadRoadmap = useCallback(async (id?: string) => {
+    setLoadingRoadmap(true);
+    setRoadmapError(null);
+    try {
+      const data = id ? await api.getRoadmapById(id) : await api.getRoadmap();
+      setRoadmap(data);
+      const modules = data?.modules || [];
+      setSelectedModuleId(
+        modules.find((module: RoadmapModule) => module.percentage < 100)?.id ||
+          modules[0]?.id ||
+          null
+      );
+    } catch (err) {
+      setRoadmapError(
+        err instanceof Error ? err.message : 'Could not load this roadmap.'
+      );
+    } finally {
+      setLoadingRoadmap(false);
+    }
+  }, []);
 
-  // Calculate statistics
-  const { totalNodesCount, completedNodesCount, totalCheckpointsCount, completedCheckpointsCount } = useMemo(() => {
-    let totalNodes = 0;
-    let completedNodes = 0;
-    let totalChecks = 0;
-    let completedChecks = 0;
+  useEffect(() => {
+    void loadList();
+    void loadRoadmap();
+  }, [loadList, loadRoadmap]);
 
-    currentRoadmap.stages.forEach(stage => {
-      stage.nodes.forEach(node => {
-        totalNodes++;
-        const status = nodeStatuses[node.id] || node.status;
-        if (status === 'completed') completedNodes++;
+  const closeUpload = () => {
+    setIsUploadOpen(false);
+    if (searchParams.get('upload') === '1') {
+      const next = new URLSearchParams(searchParams);
+      next.delete('upload');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
-        node.coreChecklist.forEach((_, idx) => {
-          totalChecks++;
-          if (completedChecklist[`${node.id}-${idx}`] || status === 'completed') {
-            completedChecks++;
-          }
-        });
-      });
+  const handleCreated = async () => {
+    await loadList();
+    await loadRoadmap();
+  };
+
+  const handleSelectRoadmap = async (summary: RoadmapSummary) => {
+    if (summary.id === roadmap?.id && summary.isActive) return;
+    setSwitching(summary.id);
+    try {
+      await api.activateRoadmap(summary.id);
+      await loadRoadmap(summary.id);
+      setRoadmaps((prev) =>
+        prev.map((item) => ({ ...item, isActive: item.id === summary.id }))
+      );
+    } catch (err) {
+      toastError(
+        'Could not switch roadmap',
+        err instanceof Error ? err.message : 'The server rejected the change.'
+      );
+    } finally {
+      setSwitching(null);
+    }
+  };
+
+  const modules = useMemo(() => roadmap?.modules || [], [roadmap]);
+  const selectedModule = useMemo(
+    () => modules.find((module) => module.id === selectedModuleId) || null,
+    [modules, selectedModuleId]
+  );
+
+  const totalTasks = modules.reduce((total, module) => total + module.totalTasks, 0);
+  const completedTasks = modules.reduce(
+    (total, module) => total + module.completedTasks,
+    0
+  );
+  const totalHours = modules.reduce(
+    (total, module) => total + (Number(module.estimatedHours) || 0),
+    0
+  );
+
+  const handleToggleTask = async (task: RoadmapTask) => {
+    if (!roadmap) return;
+    const completed = !task.completed;
+    const previous = roadmap;
+
+    setBusyTask(task.id);
+    setRoadmap({
+      ...roadmap,
+      modules: roadmap.modules.map((module) => {
+        if (module.id !== selectedModule?.id) return module;
+        const tasks = module.tasks.map((candidate) =>
+          candidate.id === task.id ? { ...candidate, completed } : candidate
+        );
+        const completedTasksInModule = tasks.filter((item) => item.completed).length;
+        return {
+          ...module,
+          tasks,
+          completedTasks: completedTasksInModule,
+          percentage: tasks.length
+            ? Math.round((completedTasksInModule / tasks.length) * 100)
+            : 0,
+        };
+      }),
     });
 
-    return { 
-      totalNodesCount: totalNodes, 
-      completedNodesCount: completedNodes,
-      totalCheckpointsCount: totalChecks,
-      completedCheckpointsCount: completedChecks
-    };
-  }, [currentRoadmap, nodeStatuses, completedChecklist]);
-
-  const completionPercentage = totalNodesCount > 0 ? Math.round((completedNodesCount / totalNodesCount) * 100) : 0;
-
-  // Career Readiness evaluation
-  const careerReadiness = useMemo(() => {
-    if (completionPercentage >= 85) {
-      return { tier: 'Staff / Production Ready', desc: 'Capable of owning high-scale distributed systems and architecture.', color: 'text-emerald-400' };
-    }
-    if (completionPercentage >= 55) {
-      return { tier: 'Advanced Production Engineer', desc: 'Ready for full production lifecycles, debugging, and systems engineering.', color: 'text-indigo-400' };
-    }
-    if (completionPercentage >= 25) {
-      return { tier: 'Core Systems Practitioner', desc: 'Strong foundation in core syntax, runtime models, and standard libraries.', color: 'text-blue-400' };
-    }
-    return { tier: 'Foundations Apprentice', desc: 'Building fundamental concepts, mental models, and environment setups.', color: 'text-amber-400' };
-  }, [completionPercentage]);
-
-  // Handle roadmap selection
-  const handleSelectRoadmap = (newRoadmapId: string) => {
-    setSelectedRoadmapId(newRoadmapId);
-    localStorage.setItem('student_os_active_roadmap_id', newRoadmapId);
-    const chosen = ALL_ROADMAPS[newRoadmapId];
-    if (chosen) {
-      api.saveProfile({ goal: chosen.role, targetRole: chosen.role }).catch(() => {});
-      success('Active Goal Updated', `Switched path to ${chosen.title}.`);
+    try {
+      await api.markTaskProgress({ taskId: task.id, completed });
+      const refreshed = await api.getRoadmapById(roadmap.id);
+      setRoadmap(refreshed);
+      await loadList();
+      if (completed) success('Task complete', task.title);
+    } catch (err) {
+      setRoadmap(previous);
+      toastError(
+        'Task not saved',
+        err instanceof Error ? err.message : 'The server rejected the update.'
+      );
+    } finally {
+      setBusyTask(null);
     }
   };
 
-  const handleToggleViewMode = (mode: 'graph' | 'syllabus') => {
-    setViewMode(mode);
-    localStorage.setItem('student_os_roadmap_view_mode', mode);
-  };
-
-  // Node selection for deep dive
-  const handleSelectNode = (node: RoadmapNodeData) => {
-    setSelectedNode(node);
-    setIsDrawerOpen(true);
-  };
-
-  // Node status change
-  const handleUpdateNodeStatus = (nodeId: string, newStatus: RoadmapNodeData['status']) => {
-    setNodeStatuses(prev => {
-      const updated = { ...prev, [nodeId]: newStatus };
-      localStorage.setItem('student_os_node_statuses', JSON.stringify(updated));
-      return updated;
-    });
-
-    if (selectedNode && selectedNode.id === nodeId) {
-      setSelectedNode({ ...selectedNode, status: newStatus });
-    }
-
-    // Inform backend
-    api.markTaskProgress({ taskId: nodeId, completed: newStatus === 'completed' }).catch(() => {});
-  };
-
-  // Quick toggle in syllabus view
-  const handleQuickToggleComplete = (nodeId: string, currentStatus: RoadmapNodeData['status']) => {
-    const nextStatus = currentStatus === 'completed' ? 'to_learn' : 'completed';
-    handleUpdateNodeStatus(nodeId, nextStatus);
-
-    if (nextStatus === 'completed') {
-      confetti({
-        particleCount: 50,
-        spread: 60,
-        origin: { y: 0.7 },
-        colors: ['#10B981', '#059669', '#34D399', '#6366F1']
-      });
-    }
-  };
-
-  // Checklist toggle
-  const handleToggleChecklist = (nodeId: string, itemIdx: number) => {
-    const key = `${nodeId}-${itemIdx}`;
-    setCompletedChecklist(prev => {
-      const updated = { ...prev, [key]: !prev[key] };
-      localStorage.setItem('student_os_node_checklist', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  // Export full syllabus as markdown document
-  const handleExportSyllabus = () => {
-    let md = `# ${currentRoadmap.title} (${currentRoadmap.role})\n`;
-    md += `**Category:** ${currentRoadmap.category} | **Total Hours:** ~${currentRoadmap.totalHours}h | **Demand:** ${currentRoadmap.industryDemand}\n\n`;
-    md += `> ${currentRoadmap.description}\n\n`;
-    md += `## Curriculum Progress: ${completedNodesCount}/${totalNodesCount} Topics Mastered (${completionPercentage}%)\n\n`;
-    md += `---\n\n`;
-
-    currentRoadmap.stages.forEach(stage => {
-      md += `### Phase ${stage.stageNumber}: ${stage.title} (${stage.badge})\n`;
-      md += `*${stage.description}*\n\n`;
-
-      stage.nodes.forEach((node, nIdx) => {
-        const isDone = (nodeStatuses[node.id] || node.status) === 'completed';
-        md += `#### ${isDone ? ' [x]' : ' [ ]'} Step ${stage.stageNumber}.${nIdx + 1}: ${node.title} (~${node.estimatedHours}h - ${node.difficulty})\n`;
-        md += `*${node.tagline}*\n\n`;
-        md += `**Senior Mental Model:**\n> ${node.seniorMentalModel}\n\n`;
-        md += `**Core Verification Checkpoints:**\n`;
-        node.coreChecklist.forEach((check, cIdx) => {
-          const checkDone = completedChecklist[`${node.id}-${cIdx}`] || isDone;
-          md += `- [${checkDone ? 'x' : ' '}] ${check}\n`;
-        });
-        md += `\n**Practical Challenge:** ${node.practicalChallenge.title}\n`;
-        md += `${node.practicalChallenge.description}\n\n`;
-        md += `---\n\n`;
-      });
-    });
-
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `${currentRoadmap.role.toLowerCase().replace(/[^a-z0-9]/g, '_')}_curriculum.md`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    success('Curriculum Exported', 'Downloaded complete structured markdown syllabus.');
-  };
+  if (loadingList && loadingRoadmap) {
+    return (
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-52" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </div>
+        <Skeleton className="h-24" />
+        <div className="grid gap-5 lg:grid-cols-12">
+          <Skeleton className="h-[520px] lg:col-span-4" />
+          <Skeleton className="h-[520px] lg:col-span-8" />
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6 animate-fade-in pb-16">
-      {/* 1. Header with Breadcrumbs & Actions */}
+    <div className="space-y-5">
       <PageHeader
-        title="Engineering Specialization Roadmaps"
-        subtitle="Production-grade curricula designed for software engineering mastery. Explore interconnected architecture milestones, senior mental models, system trade-offs, and verified project deliverables."
-        badge={`${currentRoadmap.role} • 100% Unlocked`}
-        badgeColor="indigo"
-        icon={Map}
-        breadcrumbs={[
-          { label: 'Workspace' },
-          { label: 'Engineering Roadmaps' },
-          { label: currentRoadmap.role }
-        ]}
+        title="Roadmap"
+        subtitle={
+          roadmap
+            ? `${roadmap.targetRole || roadmap.goal} · ${completedTasks} of ${totalTasks} tasks complete`
+            : 'Your paced curriculum, from first principle to shipped work.'
+        }
         actions={
-          <div className="flex items-center gap-2">
-            <button 
-              onClick={handleExportSyllabus}
-              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs btn-tactile cursor-pointer"
-              title="Download structured Markdown syllabus"
+          <>
+            {roadmap && (
+              <div className="hidden items-center gap-2 rounded-md border border-line bg-surface px-3 py-1.5 sm:flex">
+                <CalendarClock className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} />
+                <span className="text-[11px] text-ink-soft">
+                  {roadmap.weekly_hours_budget || 10}h / week
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsUploadOpen(true)}
+              className="btn-primary"
             >
-              <Download className="w-3.5 h-3.5 text-slate-500" />
-              <span className="hidden sm:inline">Export Syllabus</span>
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+              New roadmap
             </button>
-
-            <button 
-              onClick={() => setIsCustomizeModalOpen(true)}
-              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-2xs btn-tactile cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Sprint Planner</span>
-            </button>
-          </div>
+          </>
         }
       />
 
-      {/* 2. Executive Curriculum KPI & Readiness Bar */}
-      <div className="relative rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-slate-900 via-slate-900 to-[#0A1128] text-white border border-slate-800 shadow-xl overflow-hidden">
-        {/* Subtle ambient lighting */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-1/3 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+      {listError && (
+        <ErrorState
+          title="Roadmap list unavailable"
+          message={listError}
+          onRetry={loadList}
+          compact
+        />
+      )}
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          {/* Left Column: Track Mission & Career Readiness Tier */}
-          <div className="space-y-2.5 max-w-2xl">
-            <div className="flex items-center gap-2">
-              <span className="flex h-2 w-2 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+      {roadmapError && (
+        <ErrorState
+          title="Roadmap unavailable"
+          message={roadmapError}
+          onRetry={() => loadRoadmap()}
+        />
+      )}
+
+      {!roadmapError && !loadingRoadmap && !roadmap && (
+        <EmptyState
+          title="No roadmap yet"
+          description="Upload a syllabus, a planner map or a URL. Student OS extracts the curriculum and paces it against your available hours."
+          figure="plot"
+          action={
+            <button
+              type="button"
+              onClick={() => setIsUploadOpen(true)}
+              className="btn-primary"
+            >
+              <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Upload a syllabus
+            </button>
+          }
+        />
+      )}
+
+      {roadmap && (
+        <>
+          {/* Plan switcher */}
+          <section className="surface overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+              <span className="text-[11px] font-medium text-ink-muted">
+                Your plans
               </span>
-              <span className="text-[11px] font-mono tracking-wider text-emerald-400 uppercase font-semibold">
-                Industry-Standard Curriculum • {currentRoadmap.role}
+              <span className="text-[11px] text-ink-muted">
+                {roadmaps.length} {roadmaps.length === 1 ? 'plan' : 'plans'}
               </span>
             </div>
+            <div className="flex gap-2 overflow-x-auto p-3">
+              {roadmaps.map((summary) => {
+                const active = summary.isActive;
+                return (
+                  <button
+                    key={summary.id}
+                    type="button"
+                    onClick={() => handleSelectRoadmap(summary)}
+                    disabled={switching !== null}
+                    className={`group flex min-w-[220px] max-w-[300px] shrink-0 flex-col gap-1 rounded-md border px-3 py-2.5 text-left transition-colors disabled:opacity-70 ${
+                      active
+                        ? 'border-accent/30 bg-accent-soft'
+                        : 'border-line bg-surface hover:border-line-strong hover:bg-well/50'
+                    }`}
+                    aria-pressed={active}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          active ? 'bg-accent' : 'bg-line-strong'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">
+                        {summary.title}
+                      </span>
+                      <span className="mono shrink-0 text-[10px] text-ink-muted">
+                        {summary.overallPercentage}%
+                      </span>
+                    </span>
+                    <span className="truncate pl-3.5 text-[10px] text-ink-muted">
+                      {active
+                        ? `Active · ${summary.targetRole || 'Current plan'}`
+                        : summary.targetRole || 'Saved plan'}
+                    </span>
+                    <span className="mt-1 ml-3.5 h-1 overflow-hidden rounded-full bg-inset">
+                      <span
+                        className="block h-full rounded-full bg-accent"
+                        style={{ width: `${summary.overallPercentage}%` }}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
 
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-              {currentRoadmap.title}
-            </h2>
+              <button
+                type="button"
+                onClick={() => setIsUploadOpen(true)}
+                className="flex min-w-[150px] shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-strong px-3 py-2 text-ink-muted transition-colors hover:border-accent/40 hover:text-accent"
+              >
+                <Upload className="h-4 w-4" strokeWidth={1.75} />
+                <span className="text-[11px] font-medium">Add a plan</span>
+              </button>
+            </div>
+          </section>
 
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans">
-              Structured across {currentRoadmap.stages.length} key engineering phases. Each milestone pairs architectural mental models with real-world verification challenges, performance trade-offs, and production gotchas.
-            </p>
-
-            {/* Career Readiness Tier Indicator */}
-            <div className="pt-2 flex items-center gap-3">
-              <div className="text-[11px] font-mono text-slate-400">
-                Evaluation Tier:
+          {/* Plan summary */}
+          <section className="surface">
+            <div className="flex flex-col gap-4 p-5 md:flex-row md:items-start md:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[18px] font-semibold leading-snug text-ink">
+                    {roadmap.title}
+                  </h2>
+                  <span className="badge">
+                    {roadmap.sourceType === 'document'
+                      ? 'From document'
+                      : roadmap.sourceType === 'manual_import'
+                        ? 'Imported'
+                        : 'AI generated'}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] leading-relaxed text-ink-soft">
+                  {roadmap.targetRole && (
+                    <span>Target role: {roadmap.targetRole}</span>
+                  )}
+                  <span className="mono text-[11px] text-ink-muted">
+                    {modules.length} modules
+                  </span>
+                  <span className="mono text-[11px] text-ink-muted">
+                    {totalTasks} tasks
+                  </span>
+                  <span className="mono text-[11px] text-ink-muted">
+                    {totalHours} estimated hours
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className={`text-xs font-bold font-mono ${careerReadiness.color}`}>
-                  {careerReadiness.tier}
-                </span>
-                <span className="text-[11px] text-slate-400 hidden md:inline">
-                  — {careerReadiness.desc}
-                </span>
+
+              <div className="flex shrink-0 items-center gap-4">
+                <div>
+                  <p className="text-[10px] text-ink-muted">Complete</p>
+                  <p className="mono mt-0.5 text-[20px] font-semibold leading-none text-ink">
+                    {roadmap.overallPercentage}%
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-ink-muted">Tasks</p>
+                  <p className="mono mt-0.5 text-[20px] font-semibold leading-none text-ink">
+                    {completedTasks}/{totalTasks}
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
-
-          {/* Right Column: Executive Metrics Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0">
-            {/* Total Duration */}
-            <div className="p-3.5 rounded-2xl bg-slate-800/80 backdrop-blur-md border border-slate-700/80">
-              <div className="text-[10px] font-mono uppercase text-slate-400">Curriculum Hours</div>
-              <div className="text-lg font-bold text-white mt-0.5">
-                ~{currentRoadmap.totalHours} <span className="text-xs text-slate-400 font-normal">hrs</span>
-              </div>
-              <div className="text-[10px] text-indigo-400 font-mono mt-0.5">
-                {currentRoadmap.stages.length} Structured Phases
-              </div>
-            </div>
-
-            {/* Checkpoints */}
-            <div className="p-3.5 rounded-2xl bg-slate-800/80 backdrop-blur-md border border-slate-700/80">
-              <div className="text-[10px] font-mono uppercase text-slate-400">Verified Checkpoints</div>
-              <div className="text-lg font-bold text-white mt-0.5">
-                {completedCheckpointsCount} <span className="text-xs text-slate-400 font-normal">/ {totalCheckpointsCount}</span>
-              </div>
-              <div className="text-[10px] text-emerald-400 font-mono mt-0.5">
-                Proof of Work
-              </div>
-            </div>
-
-            {/* Completion Index */}
-            <div className="p-3.5 rounded-2xl bg-slate-800/80 backdrop-blur-md border border-slate-700/80 col-span-2 sm:col-span-1">
-              <div className="text-[10px] font-mono uppercase text-slate-400">Mastery Progress</div>
-              <div className="text-lg font-bold text-white mt-0.5 flex items-center gap-1.5">
-                <span>{completedNodesCount}/{totalNodesCount}</span>
-                <span className="text-xs font-mono text-emerald-400 font-normal">
-                  ({completionPercentage}%)
-                </span>
-              </div>
-              <div className="w-full bg-slate-700 rounded-full h-1.5 mt-1.5 overflow-hidden">
-                <div 
-                  className="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 rounded-full transition-all duration-500"
-                  style={{ width: `${completionPercentage}%` }}
+            <div className="px-5 pb-5">
+              <div className="progress-track">
+                <div
+                  className="progress-fill"
+                  style={{ width: `${roadmap.overallPercentage}%` }}
                 />
               </div>
             </div>
+          </section>
+
+          {/* Modules + detail */}
+          <div className="grid gap-5 lg:grid-cols-12">
+            <section className="surface overflow-hidden lg:col-span-4">
+              <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                <h2 className="text-[13px] font-semibold text-ink">Milestones</h2>
+                <span className="text-[11px] text-ink-muted">
+                  {modules.filter((module) => module.percentage === 100).length} done
+                </span>
+              </div>
+
+              {modules.length === 0 ? (
+                <div className="p-4">
+                  <p className="text-[12px] text-ink-soft">
+                    This plan has no modules yet. Regenerate it from a document.
+                  </p>
+                </div>
+              ) : (
+                <ol className="max-h-[560px] overflow-y-auto">
+                  {modules.map((module) => {
+                    const selected = module.id === selectedModuleId;
+                    return (
+                      <li key={module.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedModuleId(module.id)}
+                          className={`flex w-full items-start gap-3 border-b border-line px-4 py-3 text-left transition-colors last:border-b-0 ${
+                            selected ? 'bg-accent-soft' : 'hover:bg-well/50'
+                          }`}
+                          aria-current={selected ? 'true' : undefined}
+                        >
+                          <span
+                            className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[10px] font-semibold ${
+                              module.percentage === 100
+                                ? 'border-success/25 bg-success-soft text-success'
+                                : selected
+                                  ? 'border-accent bg-accent text-white'
+                                  : 'border-line bg-surface text-ink-muted'
+                            }`}
+                          >
+                            {module.percentage === 100 ? (
+                              <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
+                            ) : (
+                              module.number
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className={`block truncate text-[12px] ${
+                                selected
+                                  ? 'font-semibold text-accent-ink'
+                                  : 'font-medium text-ink'
+                              }`}
+                            >
+                              {module.title}
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-2 text-[10px] text-ink-muted">
+                              <span>
+                                {module.completedTasks}/{module.totalTasks} tasks
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="mono">{module.percentage}%</span>
+                            </span>
+                          </span>
+                          <ChevronRight
+                            className={`mt-1 h-3.5 w-3.5 shrink-0 ${
+                              selected ? 'text-accent' : 'text-ink-muted/60'
+                            }`}
+                            strokeWidth={1.75}
+                          />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </section>
+
+            <section className="surface overflow-hidden lg:col-span-8">
+              {selectedModule ? (
+                <>
+                  <div className="border-b border-line px-5 py-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="mono text-[10px] text-ink-muted">
+                            Module {selectedModule.number}
+                          </span>
+                          <span className={moduleStatusStyle(selectedModule.status)}>
+                            {selectedModule.status}
+                          </span>
+                        </div>
+                        <h2 className="mt-1 text-[16px] font-semibold leading-snug text-ink">
+                          {selectedModule.title}
+                        </h2>
+                        {selectedModule.description && (
+                          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-ink-soft">
+                            {selectedModule.description}
+                          </p>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="mono text-[16px] font-semibold text-ink">
+                          {selectedModule.percentage}%
+                        </p>
+                        <p className="text-[10px] text-ink-muted">
+                          {selectedModule.completedTasks}/{selectedModule.totalTasks} tasks
+                        </p>
+                      </div>
+                    </div>
+                    <div className="progress-track mt-3">
+                      <div
+                        className="progress-fill"
+                        style={{ width: `${selectedModule.percentage}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {selectedModule.whyThisStep && (
+                    <div className="flex items-start gap-2.5 border-b border-line bg-well/40 px-5 py-3">
+                      <Target
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent"
+                        strokeWidth={1.75}
+                      />
+                      <p className="text-[11px] leading-relaxed text-ink-soft">
+                        <span className="font-semibold text-ink">Why this step: </span>
+                        {selectedModule.whyThisStep}
+                      </p>
+                    </div>
+                  )}
+
+                  <ul className="divide-y divide-line px-5">
+                    {selectedModule.tasks.map((task) => (
+                      <TaskRow
+                        key={task.id}
+                        task={task}
+                        busy={busyTask === task.id}
+                        onToggle={handleToggleTask}
+                      />
+                    ))}
+                  </ul>
+
+                  {selectedModule.tasks.length === 0 && (
+                    <div className="px-5 py-8 text-center">
+                      <Layers
+                        className="mx-auto h-5 w-5 text-ink-muted"
+                        strokeWidth={1.75}
+                      />
+                      <p className="mt-2 text-[12px] font-medium text-ink">
+                        No tasks in this module
+                      </p>
+                      <p className="mt-1 text-[11px] text-ink-muted">
+                        Regenerate the plan from a syllabus to populate it.
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col justify-between gap-3 border-t border-line px-5 py-3 sm:flex-row sm:items-center">
+                    <span className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+                      <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      Reading and resources are linked from each task.
+                    </span>
+                    <div className="flex items-center gap-4">
+                      <Link
+                        to={`/assistant?prompt=${encodeURIComponent(
+                          `Help me study module "${selectedModule.title}" in my ${roadmap.targetRole || roadmap.title} roadmap.`
+                        )}`}
+                        className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink-soft hover:text-ink"
+                      >
+                        Ask Assistant
+                      </Link>
+                      <Link
+                        to="/resources"
+                        className="inline-flex items-center gap-1 text-[12px] font-semibold text-accent hover:text-accent-hover"
+                      >
+                        Open resources
+                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </Link>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="p-6">
+                  <EmptyState
+                    title="Select a milestone"
+                    description="Pick a module on the left to see its rationale, tasks and page references."
+                    figure="query"
+                    compact
+                  />
+                </div>
+              )}
+            </section>
           </div>
-        </div>
-      </div>
 
-      {/* 3. Goal & Role Switcher Bar with Filters */}
-      <RoadmapGoalSelector
-        currentRoadmapId={selectedRoadmapId}
-        onSelectRoadmap={handleSelectRoadmap}
-        viewMode={viewMode}
-        onToggleViewMode={handleToggleViewMode}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        difficultyFilter={difficultyFilter}
-        onDifficultyFilterChange={setDifficultyFilter}
-        statusFilter={statusFilter}
-        onStatusFilterChange={setStatusFilter}
-        completedCount={completedNodesCount}
-        totalCount={totalNodesCount}
-        onCustomizeSprint={() => setIsCustomizeModalOpen(true)}
-      />
-
-      {/* 4. Active View: Visual Graph vs Syllabus Checklist */}
-      {viewMode === 'graph' ? (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-slate-500 px-1">
-            <div className="flex items-center gap-2">
-              <Compass className="w-4 h-4 text-emerald-600" />
-              <span className="font-semibold text-slate-700">Interactive Architecture Pipeline</span>
-              <span className="text-slate-400 hidden sm:inline">• Click any topic node to open senior mental models, system trade-offs & live intelligence</span>
+          {selectedModule?.status === 'Completed' && (
+            <div className="flex items-start gap-2 rounded-md border border-success/20 bg-success-soft px-3 py-2.5 text-[12px] text-success">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span>
+                This milestone is complete. Select the next module to keep your plan
+                moving.
+              </span>
             </div>
-            <span className="font-mono text-[11px] text-slate-400">
-              {currentRoadmap.stages.length} Sequential Phases
-            </span>
-          </div>
-
-          <RoadmapGraphCanvas
-            roadmap={currentRoadmap}
-            onSelectNode={handleSelectNode}
-            selectedNodeId={selectedNode?.id || null}
-            nodeStatuses={nodeStatuses}
-            searchFilter={searchQuery}
-            difficultyFilter={difficultyFilter}
-            statusFilter={statusFilter}
-          />
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <RoadmapSyllabusView
-            roadmap={currentRoadmap}
-            onSelectNode={handleSelectNode}
-            selectedNodeId={selectedNode?.id || null}
-            nodeStatuses={nodeStatuses}
-            onQuickToggleComplete={handleQuickToggleComplete}
-            searchFilter={searchQuery}
-            difficultyFilter={difficultyFilter}
-            statusFilter={statusFilter}
-          />
-        </div>
+          )}
+        </>
       )}
 
-      {/* 5. Senior Masterclass Deep-Dive Drawer with Context.dev Live Intelligence */}
-      <RoadmapNodeDrawer
-        node={selectedNode}
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        onUpdateStatus={handleUpdateNodeStatus}
-        completedChecklist={completedChecklist}
-        onToggleChecklist={handleToggleChecklist}
-      />
-
-      {/* 6. Customize Sprint Pace Modal */}
-      <RoadmapCustomizeModal
-        isOpen={isCustomizeModalOpen}
-        onClose={() => setIsCustomizeModalOpen(false)}
-        currentRole={currentRoadmap.role}
-        onApplyCustomization={(settings) => {
-          info('Pace Calibrated', `Customized for ${settings.hoursPerDay}h/day at ${settings.pace} velocity.`);
-        }}
+      <RoadmapUploadModal
+        isOpen={uploadDialogOpen}
+        onClose={closeUpload}
+        onCreated={handleCreated}
       />
     </div>
   );
 };
-
-export default Roadmap;

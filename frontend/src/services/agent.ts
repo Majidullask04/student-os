@@ -9,8 +9,18 @@ export const agentApi = {
     });
   },
 
-  listConversations: async () => {
+  listConversations: async (): Promise<
+    Array<{ id: string; title: string; updatedAt: string }>
+  > => {
     return apiClient('/agent/conversations');
+  },
+
+  createConversation: async (): Promise<{
+    id: string;
+    title: string;
+    updatedAt: string;
+  }> => {
+    return apiClient('/agent/conversations', { method: 'POST' });
   },
 
   getMessages: async (conversationId: string): Promise<ChatMessage[]> => {

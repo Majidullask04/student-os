@@ -77,14 +77,24 @@ async def chat_with_agent(
         role="user",
         content=req.message
     ))
+
+    # Give a freshly created thread a real title from its first message.
+    conv_record = (
+        await db.execute(select(Conversation).where(Conversation.id == conv_id))
+    ).scalar_one_or_none()
+    if conv_record and conv_record.title in ("New thread", "", None):
+        conv_record.title = req.message.strip()[:60] or "New thread"
     await db.commit()
 
     # 3. Route through orchestrator
-    result = await orchestrator.route_and_execute(
-        user_id=user_id,
-        message=req.message,
-        mode=req.mode or "auto"
-    )
+    try:
+        result = await orchestrator.route_and_execute(
+            user_id=user_id,
+            message=req.message,
+            mode=req.mode or "auto"
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     # 4. Record agent run and tool calls for real observability
     agent_run = AgentRun(
@@ -180,6 +190,23 @@ async def list_conversations(
     stmt = select(Conversation).where(Conversation.user_id == user_id).order_by(Conversation.updated_at.desc())
     convs = (await db.execute(stmt)).scalars().all()
     return [{"id": c.id, "title": c.title, "updatedAt": c.updated_at.isoformat()} for c in convs]
+
+
+@router.post("/conversations", status_code=status.HTTP_201_CREATED)
+async def create_conversation(
+    user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Creates an empty conversation so a new thread never reuses the last one."""
+    conv = Conversation(user_id=user["id"], title="New thread")
+    db.add(conv)
+    await db.commit()
+    await db.refresh(conv)
+    return {
+        "id": conv.id,
+        "title": conv.title,
+        "updatedAt": conv.updated_at.isoformat(),
+    }
 
 @router.get("/conversations/{conversation_id}/messages")
 async def get_messages(

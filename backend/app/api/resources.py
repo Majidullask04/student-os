@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.models.resources import Resource, SavedResource
+from app.models.observability import Bookmark
 from app.models.document import Document, ResourceChunk
 from app.services.context_service import context_service
 from app.services.document_extractor import document_extractor
@@ -100,12 +101,38 @@ async def toggle_resource_bookmark(
         SavedResource.resource_id == req.resource_id
     )
     existing = (await db.execute(stmt)).scalar_one_or_none()
+    bookmark_stmt = select(Bookmark).where(
+        Bookmark.user_id == user_id,
+        Bookmark.item_type == "resource",
+        Bookmark.item_id == req.resource_id,
+    )
+    existing_bookmark = (await db.execute(bookmark_stmt)).scalar_one_or_none()
 
     if existing:
         await db.delete(existing)
+        if existing_bookmark:
+            await db.delete(existing_bookmark)
         is_bookmarked = False
     else:
+        resource = (
+            await db.execute(select(Resource).where(Resource.id == req.resource_id))
+        ).scalar_one_or_none()
+        if not resource:
+            raise HTTPException(status_code=404, detail="Resource not found")
         db.add(SavedResource(user_id=user_id, resource_id=req.resource_id))
+        # Keep the polymorphic bookmarks table in sync so the Bookmarks page
+        # shows resource saves made from the library.
+        if not existing_bookmark:
+            db.add(
+                Bookmark(
+                    user_id=user_id,
+                    item_type="resource",
+                    item_id=req.resource_id,
+                    title=resource.title,
+                    url=resource.url,
+                    tags=resource.tags or [],
+                )
+            )
         is_bookmarked = True
 
     await db.commit()

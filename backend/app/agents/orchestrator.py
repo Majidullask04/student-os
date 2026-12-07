@@ -109,24 +109,22 @@ class AgentOrchestrator:
 
             try:
                 parsed = json.loads(content)
-            except Exception:
-                parsed = {
-                    "title": "Scalable Vector RAG Pipeline",
-                    "description": "Asynchronous semantic search microservice with pgvector.",
-                    "role": "AI Systems Engineer",
-                    "difficulty": "Intermediate",
-                    "technologies": ["Python", "FastAPI", "pgvector", "Docker"],
-                    "architecture": "Clean three-tier pipeline with streaming responses.",
-                    "milestones": ["1. Schema & Models", "2. Chunking & Embeddings", "3. Search Endpoints", "4. Benchmarking"]
-                }
+                if not isinstance(parsed, dict) or not parsed.get("title"):
+                    raise ValueError("Provider returned an incomplete project blueprint.")
+            except Exception as exc:
+                # Do not persist a fabricated project when the model fails.
+                raise ValueError(
+                    "The project agent could not produce a valid blueprint. "
+                    "Check your AI provider and try again."
+                ) from exc
 
-            project_title = parsed.get("title") or "Scalable Vector RAG Pipeline"
-            project_desc = parsed.get("description") or "Asynchronous semantic search microservice with pgvector."
-            project_role = parsed.get("role") or "AI Systems Engineer"
+            project_title = parsed.get("title")
+            project_desc = parsed.get("description") or "No description returned by the provider."
+            project_role = parsed.get("role") or "Engineer"
             project_diff = parsed.get("difficulty") or "Intermediate"
-            project_tech = parsed.get("technologies") or ["Python", "FastAPI", "pgvector", "Docker"]
-            project_arch = parsed.get("architecture") or "Clean three-tier pipeline with streaming responses."
-            project_milestones = parsed.get("milestones") or ["1. Schema & Models", "2. Chunking & Embeddings", "3. Search Endpoints", "4. Benchmarking"]
+            project_tech = parsed.get("technologies") or []
+            project_arch = parsed.get("architecture") or ""
+            project_milestones = parsed.get("milestones") or []
 
             # Real DB Persistence
             async with async_session_factory() as session:

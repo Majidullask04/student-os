@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.models.auth import Profile, UserSkill
+from app.models.resources import UserCreatorFollow
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
 
@@ -36,9 +37,13 @@ class OnboardingRequestDTO(BaseModel):
     graduation_year: Optional[int] = None
     target_role: Optional[str] = "AI Engineer"
     weekly_hours: Optional[int] = 10
+    time_commitment_hours: Optional[int] = None
     learning_style: Optional[str] = "Practical / Project-based"
+    level: Optional[str] = "Intermediate"
     skills: Optional[List[str]] = []
     interests: Optional[List[str]] = []
+    followed_creator_ids: Optional[List[str]] = []
+    diagnostic_baseline: Optional[Dict[str, Any]] = {}
 
 class SkillCreateDTO(BaseModel):
     name: str
@@ -67,11 +72,11 @@ def _profile_to_dict(p: Profile) -> Dict[str, Any]:
         "target_role": p.target_role or "AI Engineer",
         "level": p.level or "Intermediate",
         "weekly_hours": p.weekly_hours or 10,
-        "timeCommitmentHours": p.time_commitment_hours or 2,
+        "timeCommitmentHours": p.time_commitment_hours or 0,
         "learning_style": p.learning_style or "Practical",
         "onboarding_completed": p.onboarding_completed,
         "onboardingCompleted": p.onboarding_completed,
-        "interests": p.interests or ["AI", "DevOps", "Full Stack"],
+        "interests": p.interests or [],
         "settings": p.settings or {}
     }
 
@@ -163,10 +168,33 @@ async def complete_onboarding(
         profile.goal = dto.target_role
     if dto.weekly_hours:
         profile.weekly_hours = dto.weekly_hours
+    if dto.time_commitment_hours is not None:
+        profile.time_commitment_hours = dto.time_commitment_hours
     if dto.learning_style:
         profile.learning_style = dto.learning_style
+    if dto.level:
+        profile.level = dto.level
     if dto.interests:
         profile.interests = dto.interests
+
+    settings_payload = dict(profile.settings or {})
+    if dto.followed_creator_ids is not None:
+        settings_payload["followedCreatorIds"] = dto.followed_creator_ids
+    if dto.diagnostic_baseline is not None:
+        settings_payload["diagnosticBaseline"] = dto.diagnostic_baseline
+    profile.settings = settings_payload
+
+    # Persist creator follows so the Creators page reflects the onboarding choices.
+    if dto.followed_creator_ids:
+        existing_follows = await db.execute(
+            select(UserCreatorFollow.creator_id).where(
+                UserCreatorFollow.user_id == user_id
+            )
+        )
+        followed_now = set(existing_follows.scalars().all())
+        for creator_id in dto.followed_creator_ids:
+            if creator_id and creator_id not in followed_now:
+                db.add(UserCreatorFollow(user_id=user_id, creator_id=creator_id))
 
     profile.onboarding_completed = True
     profile.updated_at = datetime.now(timezone.utc)
