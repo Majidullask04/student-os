@@ -1,415 +1,450 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Rocket, 
-  Search, 
-  CheckCircle2, 
-  Minus, 
-  Check, 
-  Play, 
-  ExternalLink, 
-  Lightbulb, 
-  UserCheck, 
-  UserPlus, 
-  GraduationCap,
-  SlidersHorizontal,
-  LayoutGrid,
-  ListFilter,
-  Star,
-  Compass
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BadgeCheck,
+  Search,
+  UserCheck,
+  UserPlus,
+  Users2,
 } from 'lucide-react';
-import { YoutubeIcon } from '../components/ui/BrandIcons';
 import { api } from '../services/api';
-import { Creator, Profile } from '../types';
-import confetti from 'canvas-confetti';
-import { SpotlightCard } from '../components/ui/SpotlightCard';
+import { Creator } from '../types';
 import { PageHeader } from '../components/ui/PageHeader';
+import { Skeleton } from '../components/ui/Skeleton';
+import { ErrorState } from '../components/ui/ErrorState';
+import { EmptyState } from '../components/ui/EmptyState';
 import { useToast } from '../components/ui/Toast';
-import { Users2 } from 'lucide-react';
+
+interface CreatorView extends Creator {
+  followerCount?: number;
+}
+
+/** Backend sends both snake_case and camelCase; some rows omit categories. */
+function normalizeCreator(raw: any): CreatorView {
+  const followerCount = Number(raw?.followerCount ?? raw?.follower_count);
+  return {
+    ...raw,
+    id: String(raw?.id ?? ''),
+    name: raw?.name || 'Unnamed creator',
+    handle: raw?.handle || '',
+    avatarUrl: raw?.avatarUrl || raw?.avatar_url || '',
+    verified: Boolean(raw?.verified),
+    followers: raw?.followers || '',
+    followerCount: Number.isFinite(followerCount) ? followerCount : undefined,
+    platform: raw?.platform || 'Web',
+    categories: Array.isArray(raw?.categories) ? raw.categories : [],
+    tags: Array.isArray(raw?.tags) ? raw.tags : [],
+    bio: raw?.bio || '',
+    featuredSeries: raw?.featuredSeries || raw?.featured_series || [],
+    whyRelevant: raw?.whyRelevant || raw?.why_relevant || '',
+    isFollowing: Boolean(raw?.isFollowing ?? raw?.is_following),
+    roadmapCoverage: raw?.roadmapCoverage || raw?.roadmap_coverage || {},
+  } as CreatorView;
+}
+
+function formatFollowers(count?: number, fallback?: string) {
+  if (Number.isFinite(count) && (count as number) > 0) {
+    return new Intl.NumberFormat(undefined, {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(count as number);
+  }
+  return fallback || '0';
+}
+
+function initials(name: string) {
+  const words = name
+    .replace(/[^A-Za-z0-9 ]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return 'C';
+  return words
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join('')
+    .toUpperCase();
+}
 
 export const Creators: React.FC = () => {
   const { success, info } = useToast();
-  const [creators, setCreators] = useState<Creator[]>([]);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [onlyRoadmapRelevant, setOnlyRoadmapRelevant] = useState<boolean>(true);
 
-  const categories = [
-    'All',
-    'AI/ML',
-    'Web Dev',
-    'DevOps',
-    'Career',
-    'DSA',
-    'Productivity',
-    'Design',
-    'More'
-  ];
+  const [creators, setCreators] = useState<CreatorView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const topicsList = [
-    'Programming Basics',
-    'DSA',
-    'Web Development',
-    'Backend & APIs',
-    'DevOps / Cloud',
-    'AI / LLMs',
-    'Projects',
-    'Career Guidance'
-  ];
+  const [selectedTopic, setSelectedTopic] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  useEffect(() => {
-    api.getCreators().then(setCreators);
-    api.getProfile().then(setProfile);
+  const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
+  const [followErrors, setFollowErrors] = useState<Record<string, string>>({});
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setFollowErrors({});
+    try {
+      const data = await api.getCreators();
+      const list = (Array.isArray(data) ? data : []).map(normalizeCreator);
+      setCreators(list);
+      setSelectedTopic((current) =>
+        current === 'All' ||
+        list.some((creator) =>
+          creator.tags.some((tag) => tag.toLowerCase() === current.toLowerCase())
+        )
+          ? current
+          : 'All'
+      );
+    } catch (err) {
+      setCreators([]);
+      setError(
+        err instanceof Error ? err.message : 'The creator feed could not be loaded.'
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleToggleFollow = (creatorId: string) => {
-    const target = creators.find(c => c.id === creatorId);
-    api.toggleFollowCreator(creatorId).then(res => {
-      setCreators(prev => prev.map(c => c.id === creatorId ? { ...c, isFollowing: res.isFollowing } : c));
-      if (res.isFollowing) {
-        confetti({ particleCount: 30, spread: 60, origin: { y: 0.7 } });
-        success('Following Creator', `Subscribed to insights from ${target?.name || 'Creator'}.`);
-      } else {
-        info('Unfollowed Creator', `Removed ${target?.name || 'Creator'} from priority feed.`);
-      }
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const topics = useMemo(() => {
+    const counts = new Map<string, number>();
+    creators.forEach((creator) => {
+      creator.tags.forEach((tag) => {
+        counts.set(tag, (counts.get(tag) || 0) + 1);
+      });
     });
+    const ranked = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 10)
+      .map(([tag]) => tag);
+    return ['All', ...ranked];
+  }, [creators]);
+
+  const filteredCreators = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return creators.filter((creator) => {
+      if (
+        selectedTopic !== 'All' &&
+        !creator.tags.some(
+          (tag) => tag.toLowerCase() === selectedTopic.toLowerCase()
+        ) &&
+        !creator.categories.some(
+          (category) => category.toLowerCase() === selectedTopic.toLowerCase()
+        )
+      ) {
+        return false;
+      }
+      if (!query) return true;
+      return (
+        creator.name.toLowerCase().includes(query) ||
+        creator.handle.toLowerCase().includes(query) ||
+        creator.bio.toLowerCase().includes(query) ||
+        creator.tags.some((tag) => tag.toLowerCase().includes(query))
+      );
+    });
+  }, [creators, selectedTopic, searchQuery]);
+
+  const clearFilters = () => {
+    setSelectedTopic('All');
+    setSearchQuery('');
   };
 
-  const filteredCreators = creators.filter(c => {
-    if (selectedCategory !== 'All' && !c.categories.includes(selectedCategory) && !c.tags.includes(selectedCategory)) {
-      return false;
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return (
-        c.name.toLowerCase().includes(q) ||
-        c.handle.toLowerCase().includes(q) ||
-        c.tags.some(t => t.toLowerCase().includes(q))
+  const handleToggleFollow = async (creator: CreatorView) => {
+    if (busyIds[creator.id]) return;
+
+    setBusyIds((prev) => ({ ...prev, [creator.id]: true }));
+    setFollowErrors((prev) => {
+      const next = { ...prev };
+      delete next[creator.id];
+      return next;
+    });
+
+    try {
+      const result: any = await api.toggleFollowCreator(creator.id);
+      const isFollowing = Boolean(
+        result?.isFollowing ?? result?.is_following ?? !creator.isFollowing
       );
+      const followerCount = Number(
+        result?.followerCount ?? result?.follower_count
+      );
+
+      setCreators((prev) =>
+        prev.map((item) =>
+          item.id === creator.id
+            ? {
+                ...item,
+                isFollowing,
+                followerCount: Number.isFinite(followerCount)
+                  ? followerCount
+                  : item.followerCount,
+              }
+            : item
+        )
+      );
+
+      if (isFollowing) {
+        success('Following', creator.name);
+      } else {
+        info('Unfollowed', creator.name);
+      }
+    } catch (err) {
+      setFollowErrors((prev) => ({
+        ...prev,
+        [creator.id]:
+          err instanceof Error ? err.message : 'Follow state was not updated.',
+      }));
+    } finally {
+      setBusyIds((prev) => {
+        const next = { ...prev };
+        delete next[creator.id];
+        return next;
+      });
     }
-    return true;
-  });
+  };
 
-  return (
-    <div className="space-y-6 animate-fade-in">
-      {/* 1. Top Hero Header */}
-      <PageHeader
-        title="Creators Matrix"
-        subtitle="Learn from high-signal educators, senior architects, and builders. Curated recommendations mapped to your skills."
-        badge={`${creators.length} Verified Creators`}
-        badgeColor="purple"
-        icon={Users2}
-        breadcrumbs={[
-          { label: 'Knowledge' },
-          { label: 'Creators Matrix' },
-        ]}
-      />
-
-      {/* 2. Category Pills & Search Controls */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-4 overflow-x-auto pb-1">
-          <div className="flex items-center gap-1.5">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                  selectedCategory === cat
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200/70'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs text-slate-400">Sort by:</span>
-            <select className="text-xs font-semibold bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 outline-none">
-              <option>Relevance</option>
-              <option>Followers</option>
-              <option>Roadmap Match</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Search Input Bar with Toggle */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search creators, topics, or skills... (e.g. Karpathy, FastAPI, DevOps)"
-              className="w-full text-xs pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-400 focus:bg-white"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-            <label className="text-xs font-medium text-slate-700 flex items-center gap-2 cursor-pointer">
-              <span>Show creators relevant to my roadmap</span>
-              <button
-                type="button"
-                onClick={() => setOnlyRoadmapRelevant(!onlyRoadmapRelevant)}
-                className={`w-9 h-5 rounded-full transition-colors relative ${
-                  onlyRoadmapRelevant ? 'bg-indigo-600' : 'bg-slate-300'
-                }`}
-              >
-                <span
-                  className={`block w-4 h-4 rounded-full bg-white transition-transform ${
-                    onlyRoadmapRelevant ? 'translate-x-4' : 'translate-x-0.5'
-                  }`}
-                />
-              </button>
-            </label>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Featured Creators Grid (4 Columns matching screenshot 5) */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500/20" />
-              Featured Creators
-            </h2>
-            <p className="text-[11px] text-slate-500">Popular and highly recommended by students</p>
-          </div>
-          <span className="text-xs font-semibold text-indigo-600 cursor-pointer hover:underline">
-            View All →
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {filteredCreators.map((creator) => (
-            <SpotlightCard
-              key={creator.id}
-              className="p-5 flex flex-col justify-between space-y-4 bg-white border-slate-200/90"
-              spotlightColor="rgba(99, 102, 241, 0.08)"
-            >
-              {/* Creator Header */}
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={creator.avatarUrl}
-                      alt={creator.name}
-                      className="w-12 h-12 rounded-full object-cover ring-2 ring-indigo-500/20"
-                    />
-                    <div>
-                      <div className="flex items-center gap-1">
-                        <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-tight">
-                          {creator.name}
-                        </h3>
-                        {creator.verified && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 fill-blue-500" />
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-400">{creator.handle}</p>
-                      <div className="flex items-center gap-1 text-[10px] text-slate-500 mt-0.5">
-                        <YoutubeIcon className="w-3 h-3 text-red-500" />
-                        <span>{creator.followers}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => handleToggleFollow(creator.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition shrink-0 ${
-                      creator.isFollowing
-                        ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                        : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs'
-                    }`}
-                  >
-                    {creator.isFollowing ? 'Following' : 'Follow'}
-                  </button>
-                </div>
-
-                {/* Topic tags */}
-                <div className="flex flex-wrap gap-1 mt-3">
-                  {creator.tags.map((tag) => (
-                    <span key={tag} className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-
-                {/* Bio */}
-                <p className="text-xs text-slate-600 mt-2.5 leading-relaxed">
-                  {creator.bio}
-                </p>
-
-                {/* Featured Series */}
-                <div className="mt-3 pt-3 border-t border-slate-100">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 mb-1.5">
-                    <Play className="w-3 h-3 text-indigo-600 fill-indigo-600" />
-                    Featured Series
-                  </span>
-                  <ul className="text-xs space-y-1 text-slate-700">
-                    {creator.featuredSeries.map((s, idx) => (
-                      <li key={idx} className="flex items-center gap-1.5 truncate">
-                        <Check className="w-3 h-3 text-indigo-600 shrink-0" />
-                        <span className="truncate">{s}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-
-              {/* Why Relevant to you box */}
-              <div className="p-3 rounded-xl bg-purple-50/80 border border-purple-100 space-y-1">
-                <span className="text-[10px] font-bold text-purple-800 uppercase tracking-wider flex items-center gap-1">
-                  <Lightbulb className="w-3 h-3 text-purple-600" />
-                  Why relevant to you?
-                </span>
-                <p className="text-[11px] text-purple-900 leading-snug">
-                  {creator.whyRelevant}
-                </p>
-              </div>
-            </SpotlightCard>
+  if (loading) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title="Creators"
+          subtitle="Educators and builders worth following, with the topics they cover."
+          icon={Users2}
+        />
+        <Skeleton className="h-11 w-[360px] max-w-full" />
+        <Skeleton className="h-16" />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <Skeleton key={index} className="h-[220px]" />
           ))}
         </div>
       </div>
+    );
+  }
 
-      {/* 4. Bottom Section: Creators for Your Path Comparison Matrix */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-2xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
-          <div>
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center">
-                <Compass className="w-3.5 h-3.5" />
-              </div>
-              <h2 className="text-base font-bold text-slate-900">
-                Creators for Your Path
-              </h2>
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Creators"
+        subtitle="Educators and builders worth following, with the topics they cover."
+        badge={
+          !error
+            ? `${creators.length} ${creators.length === 1 ? 'creator' : 'creators'}`
+            : undefined
+        }
+        icon={Users2}
+        breadcrumbs={[{ label: 'Knowledge' }, { label: 'Creators' }]}
+      />
+
+      {error && (
+        <ErrorState
+          title="Creator feed unavailable"
+          message={error}
+          onRetry={() => void load()}
+        />
+      )}
+
+      {!error && (
+        <>
+          {topics.length > 1 && (
+            <div
+              className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
+              role="group"
+              aria-label="Filter creators by topic"
+            >
+              {topics.map((topic) => {
+                const active = selectedTopic === topic;
+                return (
+                  <button
+                    key={topic}
+                    type="button"
+                    onClick={() => setSelectedTopic(topic)}
+                    aria-pressed={active}
+                    className={`h-8 shrink-0 rounded-md border px-3 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-accent/30 bg-accent-soft text-accent-ink'
+                        : 'border-line bg-surface text-ink-soft hover:bg-well'
+                    }`}
+                  >
+                    {topic}
+                  </button>
+                );
+              })}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Based on your target specialization: <strong className="text-indigo-600">{profile?.goal || 'Engineering Track'}</strong>
-            </p>
+          )}
+
+          <div className="surface flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <label htmlFor="creator-search" className="sr-only">
+                Search creators
+              </label>
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <input
+                id="creator-search"
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search names, handles, or topics"
+                className="field-input pl-9"
+              />
+            </div>
+            <span className="mono shrink-0 text-[11px] text-ink-muted">
+              {filteredCreators.length} of {creators.length}
+            </span>
           </div>
 
-          <span className="text-xs font-semibold text-indigo-600 cursor-pointer hover:underline">
-            View Detailed Comparison →
-          </span>
-        </div>
+          {creators.length === 0 ? (
+            <EmptyState
+              title="No creators yet"
+              description="The creator feed is empty. Reload to check for new educators and builders."
+              figure="query"
+              action={
+                <button type="button" onClick={() => void load()} className="btn-secondary">
+                  Reload feed
+                </button>
+              }
+            />
+          ) : filteredCreators.length === 0 ? (
+            <EmptyState
+              title="No matching creators"
+              description="No creator matches these filters. Clear the search and topic to see the full feed."
+              figure="query"
+              compact
+              action={
+                <button type="button" onClick={clearFilters} className="btn-secondary">
+                  Clear filters
+                </button>
+              }
+            />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {filteredCreators.map((creator) => {
+                const busy = Boolean(busyIds[creator.id]);
+                const followError = followErrors[creator.id];
+                return (
+                  <article key={creator.id} className="surface flex h-full flex-col p-4">
+                    <div className="flex items-start gap-3">
+                      {creator.avatarUrl ? (
+                        <img
+                          src={creator.avatarUrl}
+                          alt=""
+                          loading="lazy"
+                          className="h-10 w-10 shrink-0 rounded-full border border-line object-cover"
+                        />
+                      ) : (
+                        <span
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line bg-well text-[12px] font-semibold text-ink-soft"
+                          aria-hidden="true"
+                        >
+                          {initials(creator.name)}
+                        </span>
+                      )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Goal Stepper (3 cols) */}
-          <div className="lg:col-span-3 p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-4">
-            <div>
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Your Goal</span>
-              <h3 className="text-sm font-extrabold text-slate-900">AI Engineer</h3>
-            </div>
-
-            <div className="relative pl-6 space-y-3.5 text-xs font-medium">
-              <div className="absolute top-2 bottom-2 left-2.5 w-0.5 bg-slate-200" />
-
-              {[
-                { name: 'Foundations', active: false },
-                { name: 'Backend & APIs', active: false },
-                { name: 'AI & LLMs', active: true },
-                { name: 'Build Projects', active: false },
-                { name: 'Deploy & DevOps', active: false },
-                { name: 'Career & Jobs', active: false },
-              ].map((step, idx) => (
-                <div key={idx} className="relative flex items-center gap-2">
-                  <div className={`w-3 h-3 rounded-full absolute -left-6 ring-4 ring-slate-50 ${
-                    step.active ? 'bg-indigo-600 ring-indigo-100' : 'bg-slate-300'
-                  }`} />
-                  <span className={step.active ? 'text-indigo-700 font-bold' : 'text-slate-600'}>
-                    {step.name}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Center Matrix Table (6 cols) */}
-          <div className="lg:col-span-6 overflow-x-auto">
-            <table className="w-full text-xs text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200">
-                  <th className="py-2.5 px-2 font-bold text-slate-700">Topic</th>
-                  {creators.map((c) => (
-                    <th key={c.id} className="py-2.5 px-2 text-center">
-                      <img
-                        src={c.avatarUrl}
-                        alt={c.name}
-                        className="w-7 h-7 rounded-full object-cover mx-auto ring-1 ring-slate-200"
-                        title={c.name}
-                      />
-                      <span className="text-[10px] font-semibold text-slate-600 block mt-1 truncate max-w-[65px] mx-auto">
-                        {c.name.split(' ')[0]}
-                      </span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {topicsList.map((topic) => (
-                  <tr key={topic} className="hover:bg-slate-50/70 transition">
-                    <td className="py-2.5 px-2 font-medium text-slate-800">{topic}</td>
-                    {creators.map((c) => {
-                      const coverage = (c.roadmapCoverage || {})[topic];
-                      return (
-                        <td key={c.id} className="py-2.5 px-2 text-center">
-                          {coverage === 'well' ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto fill-emerald-100" />
-                          ) : coverage === 'partial' ? (
-                            <Check className="w-4 h-4 text-emerald-400 mx-auto" />
-                          ) : (
-                            <Minus className="w-3.5 h-3.5 text-slate-300 mx-auto" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <h2 className="truncate text-[14px] font-semibold text-ink">
+                            {creator.name}
+                          </h2>
+                          {creator.verified && (
+                            <BadgeCheck
+                              className="h-4 w-4 shrink-0 text-accent"
+                              strokeWidth={1.75}
+                              role="img"
+                              aria-label="Verified creator"
+                            />
                           )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </div>
+                        <p className="mono truncate text-[11px] text-ink-muted">
+                          {creator.handle}
+                        </p>
+                        <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-soft">
+                          <Users2
+                            className="h-3 w-3 text-ink-muted"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                          <span className="mono">
+                            {formatFollowers(creator.followerCount, creator.followers)}
+                          </span>
+                          <span className="text-ink-muted">followers</span>
+                          <span className="text-ink-muted" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="text-ink-muted">{creator.platform}</span>
+                        </p>
+                      </div>
+                    </div>
 
-          {/* Right Legend & Tip (3 cols) */}
-          <div className="lg:col-span-3 space-y-4">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-3">
-              <span className="text-xs font-bold text-slate-800 block">Roadmap Coverage</span>
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center gap-2 text-slate-700">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 fill-emerald-100 shrink-0" />
-                  <span>Covers well</span>
-                </div>
-                <div className="flex items-center gap-2 text-slate-700">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Covers partially</span>
-                </div>
-                <div className="flex items-center gap-2 text-slate-700">
-                  <Minus className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-                  <span>Not covered</span>
-                </div>
-              </div>
+                    {creator.tags.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {creator.tags.slice(0, 4).map((tag) => (
+                          <span key={tag} className="badge max-w-full truncate">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
-              <div className="pt-3 border-t border-slate-200/60 space-y-1">
-                <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1">
-                  <Lightbulb className="w-3.5 h-3.5 text-amber-500" /> Tip
-                </span>
-                <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Follow a combination of creators to get a balanced and practical learning experience.
-                </p>
-              </div>
+                    {creator.bio && (
+                      <p className="mt-2.5 line-clamp-3 text-[12px] leading-relaxed text-ink-soft">
+                        {creator.bio}
+                      </p>
+                    )}
+
+                    <div className="mt-auto flex items-center justify-end gap-2 pt-4">
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleFollow(creator)}
+                        disabled={busy}
+                        aria-pressed={creator.isFollowing}
+                        aria-busy={busy}
+                        aria-label={
+                          creator.isFollowing
+                            ? `Unfollow ${creator.name}`
+                            : `Follow ${creator.name}`
+                        }
+                        className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-semibold transition-colors disabled:opacity-60 ${
+                          creator.isFollowing
+                            ? 'border-accent/30 bg-accent-soft text-accent-ink'
+                            : 'border-line-strong bg-surface text-ink hover:bg-well'
+                        }`}
+                      >
+                        {creator.isFollowing ? (
+                          <UserCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        ) : (
+                          <UserPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        )}
+                        {busy ? 'Saving' : creator.isFollowing ? 'Following' : 'Follow'}
+                      </button>
+                    </div>
+
+                    {followError && (
+                      <div
+                        role="alert"
+                        className="mt-2 flex items-start justify-between gap-2 rounded-md border border-danger/20 bg-danger-soft px-2.5 py-2"
+                      >
+                        <p className="text-[11px] leading-snug text-danger">{followError}</p>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleFollow(creator)}
+                          className="shrink-0 text-[11px] font-semibold text-danger underline underline-offset-2"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
-
-            <div className="text-right">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Synergy Metric</span>
-              <p className="text-xs font-bold text-slate-800">
-                Multi-Creator Knowledge Aggregation
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+          )}
+        </>
+      )}
     </div>
   );
 };

@@ -1,879 +1,1498 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  FolderGit2, 
-  Plus, 
-  ExternalLink, 
-  Code2, 
-  CheckCircle2, 
-  Clock, 
-  Layers,
-  ArrowRight,
-  TrendingUp,
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
   Cpu,
-  X,
-  GitBranch,
-  GitCommit,
-  Star,
-  RefreshCw,
+  ExternalLink,
+  Loader2,
+  Plus,
   Trash2,
-  Terminal,
-  Compass,
-  AlertCircle
+  X,
 } from 'lucide-react';
 import { GithubIcon } from '../components/ui/BrandIcons';
 import { api } from '../services/api';
-import { Project, Profile } from '../types';
-import confetti from 'canvas-confetti';
-import { SpotlightCard } from '../components/ui/SpotlightCard';
-import { CountUp } from '../components/ui/CountUp';
+import type { Project } from '../types';
 import { PageHeader } from '../components/ui/PageHeader';
-import { AnimatedProgress } from '../components/ui/AnimatedProgress';
+import { Skeleton } from '../components/ui/Skeleton';
+import { ErrorState } from '../components/ui/ErrorState';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Modal } from '../components/ui/Modal';
 import { useToast } from '../components/ui/Toast';
 
+type ProjectStatus = Project['status'];
+type ProjectTab = 'All' | ProjectStatus;
+
+interface ApiMilestone {
+  id?: string;
+  title?: string;
+  isCompleted?: boolean;
+  is_completed?: boolean;
+}
+
+interface ApiProject extends Omit<Partial<Project>, 'milestones'> {
+  technologies?: string[] | null;
+  github_url?: string | null;
+  live_url?: string | null;
+  milestones?: Array<string | ApiMilestone> | null;
+}
+
+interface NormalizedMilestone {
+  id?: string;
+  title: string;
+  completed: boolean;
+}
+
+interface NormalizedProject extends Omit<Project, 'milestones'> {
+  technologies: string[];
+  milestones: NormalizedMilestone[];
+}
+
+interface BlueprintMilestone {
+  title?: string;
+  description?: string;
+  tasks?: string[];
+  step?: number;
+}
+
+interface ProjectBlueprint {
+  title?: string;
+  description?: string;
+  role?: string;
+  difficulty?: string;
+  techStack?: string[];
+  technologies?: string[];
+  milestones?: Array<string | BlueprintMilestone>;
+  architectureOverview?: string;
+  architecture_overview?: string;
+  estimatedHours?: number;
+  starterBoilerplate?: string;
+}
+
+const TABS: Array<{ key: ProjectTab; label: string }> = [
+  { key: 'All', label: 'All' },
+  { key: 'In Progress', label: 'In progress' },
+  { key: 'Completed', label: 'Completed' },
+  { key: 'Idea', label: 'Ideas' },
+];
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+function normalizeStatus(value?: string): ProjectStatus {
+  const status = (value || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (status === 'completed') return 'Completed';
+  if (status === 'planning' || status === 'idea' || status === 'backlog') {
+    return 'Idea';
+  }
+  return 'In Progress';
+}
+
+function normalizeDifficulty(value?: string): Project['difficulty'] {
+  const difficulty = (value || '').toLowerCase();
+  if (difficulty.includes('beginner')) return 'Beginner Friendly';
+  if (difficulty.includes('advanced')) return 'Advanced';
+  return 'Intermediate';
+}
+
+function clampProgress(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+function normalizeProject(raw: ApiProject, index: number): NormalizedProject {
+  const status = normalizeStatus(raw.status);
+  const techValues = [
+    ...(Array.isArray(raw.techStack) ? raw.techStack : []),
+    ...(Array.isArray(raw.technologies) ? raw.technologies : []),
+  ];
+  const techStack = Array.from(
+    new Set(
+      techValues.filter(
+        (tech): tech is string => typeof tech === 'string' && tech.trim().length > 0
+      )
+    )
+  );
+  const milestones: NormalizedMilestone[] = (
+    Array.isArray(raw.milestones) ? raw.milestones : []
+  ).map((milestone, milestoneIndex) => {
+    if (typeof milestone === 'string') {
+      return { title: milestone, completed: false };
+    }
+    return {
+      id: milestone.id,
+      title: milestone.title || `Milestone ${milestoneIndex + 1}`,
+      completed: Boolean(milestone.isCompleted ?? milestone.is_completed),
+    };
+  });
+  const milestoneProgress = milestones.length
+    ? (milestones.filter((milestone) => milestone.completed).length /
+        milestones.length) *
+      100
+    : 0;
+  const rawProgress =
+    typeof raw.progress === 'number' ? raw.progress : milestoneProgress;
+
+  return {
+    id: String(raw.id || `project-${index}`),
+    title: raw.title || 'Untitled project',
+    description: raw.description || '',
+    techStack,
+    technologies: techStack,
+    milestones,
+    status,
+    progress: status === 'Completed' ? 100 : clampProgress(rawProgress),
+    githubUrl: raw.githubUrl || raw.github_url || undefined,
+    liveUrl: raw.liveUrl || raw.live_url || undefined,
+    difficulty: normalizeDifficulty(raw.difficulty),
+    category: raw.category || '',
+    createdAt: raw.createdAt,
+    thumbnailUrl: raw.thumbnailUrl,
+  };
+}
+
+function statusBadgeClass(status: ProjectStatus): string {
+  if (status === 'Completed') return 'badge badge-success';
+  if (status === 'In Progress') return 'badge badge-accent';
+  return 'badge';
+}
+
+function formatDate(value?: string): string {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+function isGithubRepoInput(value: string): boolean {
+  const trimmed = value.trim();
+  if (/^[\w.-]+\/[\w.-]+$/.test(trimmed)) return true;
+  return /^https?:\/\/(www\.)?github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(trimmed);
+}
+
+function githubRepoUrl(value: string): string {
+  const trimmed = value.trim().replace(/\/+$/, '').replace(/\.git$/, '');
+  return /^https?:\/\//.test(trimmed) ? trimmed : `https://github.com/${trimmed}`;
+}
+
+function githubRepoName(value: string): string {
+  const parts = value
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\.git$/, '')
+    .split('/')
+    .filter(Boolean);
+  return parts[parts.length - 1] || 'repository';
+}
+
+interface ProjectPayloadInput {
+  title: string;
+  description: string;
+  technologies: string[];
+  difficulty: Project['difficulty'];
+  status: ProjectStatus;
+  githubUrl?: string;
+  liveUrl?: string;
+}
+
+/**
+ * The API speaks snake_case for URLs and calls the stack `technologies`, while
+ * the shared Project type uses camelCase and `techStack`. Send both shapes so
+ * the response is correct regardless of which side of the contract is strict.
+ */
+function projectPayload(input: ProjectPayloadInput): Partial<Project> {
+  const payload: Record<string, unknown> = {
+    title: input.title,
+    description: input.description,
+    difficulty: input.difficulty,
+    status: input.status,
+    techStack: input.technologies,
+    technologies: input.technologies,
+    githubUrl: input.githubUrl,
+    github_url: input.githubUrl,
+    liveUrl: input.liveUrl,
+    live_url: input.liveUrl,
+  };
+  return payload as Partial<Project>;
+}
+
+const StatCard: React.FC<{
+  label: string;
+  value: string;
+  detail: string;
+}> = ({ label, value, detail }) => (
+  <div className="rounded-lg border border-line bg-surface p-4">
+    <p className="text-[11px] font-medium text-ink-muted">{label}</p>
+    <p className="mono mt-2 text-[22px] font-semibold leading-none text-ink">{value}</p>
+    <p className="mt-1.5 truncate text-[11px] text-ink-muted" title={detail}>
+      {detail}
+    </p>
+  </div>
+);
+
+const InlineError: React.FC<{ message: string; onDismiss: () => void }> = ({
+  message,
+  onDismiss,
+}) => (
+  <div
+    role="alert"
+    className="flex items-start gap-2 rounded-md border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] text-danger"
+  >
+    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+    <span className="min-w-0 flex-1 leading-relaxed">{message}</span>
+    <button
+      type="button"
+      onClick={onDismiss}
+      className="btn-icon -mr-1 -mt-1 h-6 w-6 shrink-0 text-danger"
+      aria-label="Dismiss error"
+    >
+      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+    </button>
+  </div>
+);
+
+const ProjectsSkeleton: React.FC = () => (
+  <div className="space-y-5" aria-busy="true" aria-label="Loading projects">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {[0, 1, 2, 3].map((index) => (
+        <div key={index} className="rounded-lg border border-line bg-surface p-4">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="mt-3 h-5 w-12" />
+          <Skeleton className="mt-2 h-3 w-24" />
+        </div>
+      ))}
+    </div>
+    <div className="grid gap-4 lg:grid-cols-2">
+      {[0, 1, 2, 3].map((index) => (
+        <div key={index} className="surface p-4">
+          <div className="flex items-start justify-between gap-3">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-5 w-20" />
+          </div>
+          <Skeleton className="mt-3 h-3 w-full" />
+          <Skeleton className="mt-2 h-3 w-3/4" />
+          <Skeleton className="mt-4 h-2 w-full" />
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+interface ProjectCardProps {
+  project: NormalizedProject;
+  expanded: boolean;
+  confirmingDelete: boolean;
+  deleting: boolean;
+  togglingMilestone: string | null;
+  onToggleExpanded: () => void;
+  onAskDelete: () => void;
+  onCancelDelete: () => void;
+  onConfirmDelete: () => void;
+  onToggleMilestone: (milestone: NormalizedMilestone) => void;
+}
+
+const ProjectCard: React.FC<ProjectCardProps> = ({
+  project,
+  expanded,
+  confirmingDelete,
+  deleting,
+  togglingMilestone,
+  onToggleExpanded,
+  onAskDelete,
+  onCancelDelete,
+  onConfirmDelete,
+  onToggleMilestone,
+}) => {
+  const completedMilestones = project.milestones.filter(
+    (milestone) => milestone.completed
+  ).length;
+  const hasMilestones = project.milestones.length > 0;
+
+  return (
+    <article className="surface flex flex-col p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="break-words text-[14px] font-semibold leading-snug text-ink">
+            {project.title}
+          </h2>
+          <p className="mt-1 text-[11px] text-ink-muted">
+            {project.difficulty}
+            {project.createdAt ? ` · Added ${formatDate(project.createdAt)}` : ''}
+          </p>
+        </div>
+        <span className={`${statusBadgeClass(project.status)} shrink-0`}>
+          {project.status}
+        </span>
+      </div>
+
+      {project.description && (
+        <p className="mt-2.5 line-clamp-3 text-[12px] leading-relaxed text-ink-soft">
+          {project.description}
+        </p>
+      )}
+
+      {project.techStack.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {project.techStack.map((tech) => (
+            <span key={tech} className="badge">
+              {tech}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4">
+        <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px]">
+          <span className="text-ink-muted">
+            {hasMilestones
+              ? `${completedMilestones} of ${project.milestones.length} milestones`
+              : 'Progress'}
+          </span>
+          <span className="mono font-medium text-ink">{project.progress}%</span>
+        </div>
+        <div
+          className="h-1 w-full overflow-hidden rounded-full bg-inset"
+          role="progressbar"
+          aria-valuenow={project.progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`${project.title} progress`}
+        >
+          <div
+            className="h-full w-full origin-left rounded-full bg-accent transition-transform duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)]"
+            style={{ transform: `scaleX(${Math.min(100, Math.max(0, project.progress)) / 100})` }}
+          />
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="mt-3 border-t border-line pt-3">
+          {hasMilestones ? (
+            <ul className="space-y-0.5">
+              {project.milestones.map((milestone, index) => {
+                const busy =
+                  togglingMilestone === `${project.id}:${milestone.id}`;
+                return (
+                  <li key={milestone.id || `${project.id}-${index}`}>
+                    <button
+                      type="button"
+                      disabled={!milestone.id || Boolean(togglingMilestone)}
+                      onClick={() => onToggleMilestone(milestone)}
+                      aria-pressed={milestone.completed}
+                      className="flex w-full items-start gap-2 rounded-md px-1 py-1 text-left transition-colors duration-150 hover:bg-well disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <span
+                        className={`mt-0.5 grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] border ${
+                          milestone.completed
+                            ? 'border-accent bg-accent text-white'
+                            : 'border-line-strong bg-surface'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {busy ? (
+                          <Loader2
+                            className="h-2.5 w-2.5 animate-spin"
+                            strokeWidth={2}
+                          />
+                        ) : milestone.completed ? (
+                          <Check className="h-2.5 w-2.5" strokeWidth={2.5} />
+                        ) : null}
+                      </span>
+                      <span
+                        className={`text-[11px] leading-relaxed ${
+                          milestone.completed
+                            ? 'text-ink-muted line-through'
+                            : 'text-ink-soft'
+                        }`}
+                      >
+                        {milestone.title}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-[11px] leading-relaxed text-ink-muted">
+              This project has no milestones yet.
+            </p>
+          )}
+        </div>
+      )}
+
+      {confirmingDelete && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-danger/20 bg-danger-soft px-2.5 py-2">
+          <p className="text-[11px] font-medium text-danger">Remove this project?</p>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onConfirmDelete}
+              disabled={deleting}
+              className="inline-flex h-6 items-center gap-1 rounded px-2 text-[11px] font-semibold text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {deleting && (
+                <Loader2 className="h-3 w-3 animate-spin" strokeWidth={1.75} />
+              )}
+              {deleting ? 'Removing…' : 'Remove'}
+            </button>
+            <button
+              type="button"
+              onClick={onCancelDelete}
+              disabled={deleting}
+              className="h-6 rounded px-2 text-[11px] font-medium text-ink-soft transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+        {hasMilestones ? (
+          <button
+            type="button"
+            onClick={onToggleExpanded}
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1 rounded text-[11px] font-medium text-ink-soft transition-colors hover:text-ink"
+          >
+            {expanded ? 'Hide milestones' : 'View milestones'}
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                expanded ? 'rotate-180' : ''
+              }`}
+              strokeWidth={1.75}
+            />
+          </button>
+        ) : (
+          <span className="text-[11px] text-ink-muted">No milestones yet</span>
+        )}
+
+        <div className="flex items-center gap-1">
+          {project.githubUrl && (
+            <a
+              href={project.githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-icon h-7 w-7"
+              aria-label={`Open ${project.title} on GitHub`}
+            >
+              <GithubIcon className="h-3.5 w-3.5" />
+            </a>
+          )}
+          {project.liveUrl && (
+            <a
+              href={project.liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-icon h-7 w-7"
+              aria-label={`Open the ${project.title} live site`}
+            >
+              <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </a>
+          )}
+          {!confirmingDelete && (
+            <button
+              type="button"
+              onClick={onAskDelete}
+              className="btn-icon h-7 w-7 text-ink-muted transition-colors hover:text-danger"
+              aria-label={`Remove ${project.title}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+};
+
+const EMPTY_PROJECT_FORM = {
+  title: '',
+  description: '',
+  techStack: '',
+  difficulty: 'Intermediate' as Project['difficulty'],
+  status: 'In Progress' as ProjectStatus,
+  githubUrl: '',
+  liveUrl: '',
+};
+
 export const Projects: React.FC = () => {
-  const { success, info } = useToast();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [selectedTab, setSelectedTab] = useState<'All' | 'In Progress' | 'Completed' | 'Idea'>('All');
-  const [suggestionTab, setSuggestionTab] = useState<'For You' | 'Trending' | 'By Skill' | 'Hackathon'>('For You');
+  const { success } = useToast();
 
-  // AI Project Architect State
-  const [isArchitectOpen, setIsArchitectOpen] = useState(false);
-  const [architectTopic, setArchitectTopic] = useState('');
-  const [generatingBlueprint, setGeneratingBlueprint] = useState(false);
-  const [generatedBlueprint, setGeneratedBlueprint] = useState<any>(null);
+  const [projects, setProjects] = useState<NormalizedProject[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedTab, setSelectedTab] = useState<ProjectTab>('All');
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+  const [deletingProject, setDeletingProject] = useState<string | null>(null);
 
-  // GitHub Connection State
   const [isGithubModalOpen, setIsGithubModalOpen] = useState(false);
   const [githubRepoInput, setGithubRepoInput] = useState('');
   const [connectingGithub, setConnectingGithub] = useState(false);
   const [githubError, setGithubError] = useState<string | null>(null);
 
-  // Custom Project Modal State
   const [isAddProjectOpen, setIsAddProjectOpen] = useState(false);
-  const [newProjectData, setNewProjectData] = useState({
-    title: '',
-    description: '',
-    techStack: '',
-    category: 'Full Stack',
-    difficulty: 'Intermediate' as 'Beginner Friendly' | 'Intermediate' | 'Advanced',
-    status: 'In Progress' as 'In Progress' | 'Completed' | 'Idea',
-    githubUrl: '',
-    liveUrl: ''
-  });
+  const [newProjectData, setNewProjectData] = useState(EMPTY_PROJECT_FORM);
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [projectFormError, setProjectFormError] = useState<string | null>(null);
+  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
+  const [togglingMilestone, setTogglingMilestone] = useState<string | null>(null);
 
-  useEffect(() => {
-    Promise.all([
-      api.getProjects(),
-      api.getProfile()
-    ]).then(([projs, prof]) => {
-      setProjects(projs);
-      setProfile(prof);
-    });
+  const [isArchitectOpen, setIsArchitectOpen] = useState(false);
+  const [architectTopic, setArchitectTopic] = useState('');
+  const [generatingBlueprint, setGeneratingBlueprint] = useState(false);
+  const [blueprintError, setBlueprintError] = useState<string | null>(null);
+  const [generatedBlueprint, setGeneratedBlueprint] = useState<ProjectBlueprint | null>(
+    null
+  );
+
+  const loadProjects = useCallback(async (showSkeleton = false) => {
+    if (showSkeleton) setLoading(true);
+    setProjectsError(null);
+    try {
+      const data = await api.getProjects();
+      if (!Array.isArray(data)) {
+        throw new Error('The server returned an unexpected project list.');
+      }
+      setProjects(data.map((raw, index) => normalizeProject(raw as ApiProject, index)));
+    } catch (err) {
+      setProjectsError(errorMessage(err, 'Could not load your projects.'));
+    } finally {
+      if (showSkeleton) setLoading(false);
+    }
   }, []);
 
-  const handleConnectGithub = async () => {
-    if (!githubRepoInput.trim()) return;
+  useEffect(() => {
+    void loadProjects(true);
+  }, [loadProjects]);
+
+  const completedProjects = projects.filter(
+    (project) => project.status === 'Completed'
+  ).length;
+  const inProgressProjects = projects.filter(
+    (project) => project.status === 'In Progress'
+  ).length;
+  const ideaProjects = projects.filter((project) => project.status === 'Idea').length;
+  const linkedProjects = useMemo(
+    () => projects.filter((project) => Boolean(project.githubUrl)),
+    [projects]
+  );
+  const filteredProjects = useMemo(
+    () =>
+      selectedTab === 'All'
+        ? projects
+        : projects.filter((project) => project.status === selectedTab),
+    [projects, selectedTab]
+  );
+
+  const blueprintTech = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...(Array.isArray(generatedBlueprint?.techStack)
+            ? generatedBlueprint.techStack
+            : []),
+          ...(Array.isArray(generatedBlueprint?.technologies)
+            ? generatedBlueprint.technologies
+            : []),
+        ])
+      ),
+    [generatedBlueprint]
+  );
+
+  const blueprintMilestones = useMemo(
+    () =>
+      (generatedBlueprint?.milestones || [])
+        .map((milestone) => {
+          if (typeof milestone === 'string') {
+            return { title: milestone, description: '', tasks: [] as string[] };
+          }
+          return {
+            title: milestone.title || '',
+            description: milestone.description || '',
+            tasks: Array.isArray(milestone.tasks) ? milestone.tasks : [],
+          };
+        })
+        .filter((milestone) => milestone.title),
+    [generatedBlueprint]
+  );
+
+  const blueprintArchitecture =
+    generatedBlueprint?.architectureOverview ||
+    generatedBlueprint?.architecture_overview ||
+    '';
+
+  const resetProjectForm = () => {
+    setNewProjectData(EMPTY_PROJECT_FORM);
+  };
+
+  const openAddProject = () => {
+    resetProjectForm();
+    setProjectFormError(null);
+    setIsAddProjectOpen(true);
+  };
+
+  const closeAddProject = () => {
+    if (creatingProject) return;
+    setIsAddProjectOpen(false);
+    setProjectFormError(null);
+    resetProjectForm();
+  };
+
+  const openGithubModal = () => {
+    setGithubError(null);
+    setIsGithubModalOpen(true);
+  };
+
+  const closeGithubModal = () => {
+    if (connectingGithub) return;
+    setIsGithubModalOpen(false);
+    setGithubError(null);
+    setGithubRepoInput('');
+  };
+
+  const openArchitect = () => {
+    setArchitectTopic('');
+    setBlueprintError(null);
+    setGeneratedBlueprint(null);
+    setIsArchitectOpen(true);
+  };
+
+  const closeArchitect = () => {
+    if (generatingBlueprint) return;
+    setIsArchitectOpen(false);
+    setArchitectTopic('');
+    setBlueprintError(null);
+    setGeneratedBlueprint(null);
+  };
+
+  const handleCreateProject = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (creatingProject) return;
+
+    const title = newProjectData.title.trim();
+    if (!title) {
+      setProjectFormError('A project title is required.');
+      return;
+    }
+    if (!newProjectData.description.trim()) {
+      setProjectFormError('Add a short description of what the project does.');
+      return;
+    }
+
+    const technologies = newProjectData.techStack
+      .split(',')
+      .map((tech) => tech.trim())
+      .filter(Boolean);
+
+    setCreatingProject(true);
+    setProjectFormError(null);
+    try {
+      // The API persists status directly and derives progress from milestones,
+      // so the form only sends fields it actually owns.
+      await api.createProject(
+        projectPayload({
+          title,
+          description: newProjectData.description.trim(),
+          technologies,
+          difficulty: newProjectData.difficulty,
+          status: newProjectData.status,
+          githubUrl: newProjectData.githubUrl.trim()
+            ? githubRepoUrl(newProjectData.githubUrl)
+            : undefined,
+          liveUrl: newProjectData.liveUrl.trim() || undefined,
+        })
+      );
+      await loadProjects();
+      setIsAddProjectOpen(false);
+      resetProjectForm();
+      success('Project created', `${title} is now in your portfolio.`);
+    } catch (err) {
+      setProjectFormError(errorMessage(err, 'The project could not be created.'));
+    } finally {
+      setCreatingProject(false);
+    }
+  };
+
+  const handleConnectGithub = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (connectingGithub) return;
+
+    const input = githubRepoInput.trim();
+    if (!isGithubRepoInput(input)) {
+      setGithubError('Enter a repository as owner/name or a full github.com URL.');
+      return;
+    }
+
+    const repoUrl = githubRepoUrl(input);
+    const repoName = githubRepoName(input);
+
     setConnectingGithub(true);
     setGithubError(null);
     try {
-      await api.connectGithubRepo(githubRepoInput.trim());
-      const updated = await api.getProjects();
-      setProjects(updated);
+      // Use the project endpoint directly so the repository URL is persisted.
+      // api.connectGithubRepo sends a camelCase field the API does not read.
+      await api.createProject(
+        projectPayload({
+          title: repoName,
+          description: `Repository linked as proof of work: ${repoUrl}`,
+          technologies: [],
+          difficulty: 'Intermediate',
+          status: 'In Progress',
+          githubUrl: repoUrl,
+        })
+      );
+      await loadProjects();
       setIsGithubModalOpen(false);
       setGithubRepoInput('');
-      confetti({ particleCount: 60, spread: 80, origin: { y: 0.6 } });
-    } catch {
-      setGithubError('Unable to connect repository. Please verify URL format e.g. https://github.com/owner/repo');
+      success('Repository linked', `${repoName} was added to your portfolio.`);
+    } catch (err) {
+      setGithubError(errorMessage(err, 'The repository could not be linked.'));
     } finally {
       setConnectingGithub(false);
     }
   };
 
-  const handleGenerateBlueprint = async () => {
+  const handleGenerateBlueprint = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (generatingBlueprint) return;
+
+    const topic = architectTopic.trim();
+    if (topic.length < 3) {
+      setBlueprintError('Describe the kind of project you want to build.');
+      return;
+    }
+
     setGeneratingBlueprint(true);
+    setBlueprintError(null);
+    setGeneratedBlueprint(null);
     try {
-      const res = await api.generateProjectBlueprint(architectTopic || undefined);
-      setGeneratedBlueprint(res);
-      // Persist the generated project blueprint directly to the user's projects
-      await api.createProject({
-        title: res.title,
-        description: res.description,
-        techStack: res.techStack,
-        status: 'In Progress',
-        progress: 10,
-        difficulty: 'Intermediate',
-        category: 'Architecture'
-      });
-      const updated = await api.getProjects();
-      setProjects(updated);
-      confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+      // /projects/generate already commits the blueprint, so it is not created
+      // a second time here.
+      const blueprint = await api.generateProjectBlueprint(topic);
+      setGeneratedBlueprint(blueprint as ProjectBlueprint);
+      await loadProjects();
+      success('Blueprint created', 'The project was added to your portfolio.');
+    } catch (err) {
+      setBlueprintError(
+        errorMessage(err, 'The architect could not generate a blueprint.')
+      );
     } finally {
       setGeneratingBlueprint(false);
     }
   };
 
-  const handleAddCustomProject = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newProjectData.title.trim()) return;
-    const tech = newProjectData.techStack.split(',').map(s => s.trim()).filter(Boolean);
-    await api.createProject({
-      title: newProjectData.title.trim(),
-      description: newProjectData.description.trim() || 'Verified portfolio build.',
-      techStack: tech.length > 0 ? tech : ['Python', 'TypeScript'],
-      category: newProjectData.category,
-      difficulty: newProjectData.difficulty,
-      status: newProjectData.status,
-      githubUrl: newProjectData.githubUrl.trim() || undefined,
-      liveUrl: newProjectData.liveUrl.trim() || undefined,
-      progress: newProjectData.status === 'Completed' ? 100 : newProjectData.status === 'In Progress' ? 45 : 0
-    });
-    const updated = await api.getProjects();
-    setProjects(updated);
-    setIsAddProjectOpen(false);
-    setNewProjectData({
-      title: '',
-      description: '',
-      techStack: '',
-      category: 'Full Stack',
-      difficulty: 'Intermediate',
-      status: 'In Progress',
-      githubUrl: '',
-      liveUrl: ''
-    });
-    confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+  const handleDeleteProject = async (project: NormalizedProject) => {
+    if (deletingProject) return;
+    setActionError(null);
+    setDeletingProject(project.id);
+    try {
+      await api.deleteProject(project.id);
+      setProjects((previous) =>
+        previous.filter((item) => item.id !== project.id)
+      );
+      setConfirmingDeleteId(null);
+      success('Project removed', `${project.title} was removed from your portfolio.`);
+    } catch (err) {
+      setConfirmingDeleteId(null);
+      setActionError(errorMessage(err, 'The project could not be removed.'));
+    } finally {
+      setDeletingProject(null);
+    }
   };
 
-  const handleDeleteProject = async (projectId: string) => {
-    await api.deleteProject(projectId);
-    const updated = await api.getProjects();
-    setProjects(updated);
+  const handleToggleMilestone = async (
+    project: NormalizedProject,
+    milestone: NormalizedMilestone
+  ) => {
+    if (!milestone.id || togglingMilestone) return;
+    const key = `${project.id}:${milestone.id}`;
+    setTogglingMilestone(key);
+    setActionError(null);
+    try {
+      await api.toggleMilestone(project.id, milestone.id, !milestone.completed);
+      setProjects((previous) =>
+        previous.map((item) => {
+          if (item.id !== project.id) return item;
+          const milestones = item.milestones.map((entry) =>
+            entry.id === milestone.id
+              ? { ...entry, completed: !milestone.completed }
+              : entry
+          );
+          const completed = milestones.filter((entry) => entry.completed).length;
+          const progress = milestones.length
+            ? Math.round((completed / milestones.length) * 100)
+            : item.progress;
+          // The API marks a project complete only when every milestone is
+          // complete, and returns it to in-progress otherwise.
+          const status: ProjectStatus =
+            milestones.length > 0 && completed === milestones.length
+              ? 'Completed'
+              : 'In Progress';
+          return { ...item, milestones, progress, status };
+        })
+      );
+    } catch (err) {
+      setActionError(
+        errorMessage(err, 'The milestone could not be updated.')
+      );
+    } finally {
+      setTogglingMilestone(null);
+    }
   };
 
-  const handleAddSuggestionToProjects = async (sug: { title: string; desc: string; stack: string[] }) => {
-    await api.createProject({
-      title: sug.title,
-      description: sug.desc,
-      techStack: sug.stack,
-      category: 'Engineering',
-      difficulty: 'Intermediate',
-      status: 'In Progress',
-      progress: 0
-    });
-    const updated = await api.getProjects();
-    setProjects(updated);
-    confetti({ particleCount: 40, spread: 50, origin: { y: 0.7 } });
-  };
+  const subtitle =
+    projects.length > 0
+      ? `${projects.length} project${projects.length === 1 ? '' : 's'} · ${completedProjects} completed · ${linkedProjects.length} linked to GitHub`
+      : 'A portfolio of the things you have built, shipped and plan to build.';
 
-  const filteredProjects = projects.filter(p => {
-    if (selectedTab === 'All') return true;
-    return p.status === selectedTab;
-  });
-
-  const totalProjects = projects.length;
-  const completedProjects = projects.filter(p => p.status === 'Completed').length;
-  const inProgressProjects = projects.filter(p => p.status === 'In Progress').length;
-  const ideaProjects = projects.filter(p => p.status === 'Idea').length;
-
-  const suggestions = {
-    'For You': [
-      {
-        title: 'RAG Knowledge Search Engine',
-        desc: 'Build semantic search over custom PDF datasets using ChromaDB and LangChain.',
-        stack: ['Python', 'ChromaDB', 'FastAPI'],
-        badge: 'Top Match'
-      },
-      {
-        title: 'Multi-Model AI Gateway',
-        desc: 'Proxy service that routes prompts between GPT-4o, Claude 3.5, and local Ollama.',
-        stack: ['FastAPI', 'Redis', 'Docker'],
-        badge: 'Resume Booster'
-      }
-    ],
-    'Trending': [
-      {
-        title: 'Autonomous Coding Agent CLI',
-        desc: 'ReAct agent that reads local files, executes shell commands, and fixes bugs.',
-        stack: ['LangGraph', 'Python', 'Click'],
-        badge: 'Trending'
-      }
-    ],
-    'By Skill': [
-      {
-        title: 'Vector Embedding Pipeline',
-        desc: 'Scale ingestion and chunking for 100k+ docs with asynchronous background queues.',
-        stack: ['Celery', 'Redis', 'Python'],
-        badge: 'Backend Focus'
-      }
-    ],
-    'Hackathon': [
-      {
-        title: 'Autonomous Student OS Sidecar',
-        desc: 'Desktop copilot that watches what you code and automatically maps skill gains.',
-        stack: ['Tauri', 'Rust', 'Gemini'],
-        badge: 'Hackathon Pick'
-      }
-    ]
-  };
+  const selectedTabLabel =
+    TABS.find((tab) => tab.key === selectedTab)?.label || 'Projects';
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* 1. Header */}
+    <div className="space-y-5">
       <PageHeader
-        title="Proof of Work & Projects"
-        subtitle="Production-grade implementations demonstrating verified mastery, real commits, and code artifacts."
-        badge={`${projects.length} Active Blueprints`}
-        badgeColor="purple"
-        icon={FolderGit2}
-        breadcrumbs={[
-          { label: 'Proof of Work' },
-          { label: 'Projects & Blueprints' },
-        ]}
+        title="Projects"
+        subtitle={subtitle}
         actions={
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            <button
-              onClick={() => setIsGithubModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 text-xs font-semibold shadow-xs transition btn-tactile cursor-pointer"
-            >
-              <GithubIcon className="w-3.5 h-3.5 text-white" />
-              <span>Connect GitHub</span>
+          <>
+            <button type="button" onClick={openGithubModal} className="btn-secondary">
+              <GithubIcon className="h-4 w-4" />
+              Import from GitHub
             </button>
-            <button
-              onClick={() => { setIsArchitectOpen(true); setGeneratedBlueprint(null); }}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 text-xs font-semibold shadow-xs transition btn-tactile cursor-pointer"
-            >
-              <Cpu className="w-3.5 h-3.5 text-indigo-600" />
-              <span>AI Architect</span>
+            <button type="button" onClick={openAddProject} className="btn-primary">
+              <Plus className="h-4 w-4" strokeWidth={1.75} />
+              New project
             </button>
-            <button 
-              onClick={() => setIsAddProjectOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition btn-tactile cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Project</span>
-            </button>
-          </div>
+          </>
         }
       />
 
-      {/* GitHub Repository Connection Modal */}
-      {isGithubModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
-                  <GithubIcon className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Connect GitHub Repository</h3>
-                  <p className="text-xs text-slate-500">Sync live commits, stars, branch, and verified proof-of-work.</p>
-                </div>
-              </div>
-              <button
-                onClick={() => { setIsGithubModalOpen(false); setGithubError(null); }}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {loading ? (
+        <ProjectsSkeleton />
+      ) : projectsError && projects.length === 0 ? (
+        <ErrorState
+          title="Projects unavailable"
+          message={projectsError}
+          onRetry={() => void loadProjects(true)}
+        />
+      ) : (
+        <>
+          <section
+            className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+            aria-label="Portfolio summary"
+          >
+            <StatCard
+              label="Total projects"
+              value={String(projects.length)}
+              detail={
+                linkedProjects.length > 0
+                  ? `${linkedProjects.length} linked to GitHub`
+                  : 'No repositories linked yet'
+              }
+            />
+            <StatCard
+              label="Completed"
+              value={String(completedProjects)}
+              detail={
+                completedProjects > 0
+                  ? `${completedProjects} shipped`
+                  : 'Nothing marked complete yet'
+              }
+            />
+            <StatCard
+              label="In progress"
+              value={String(inProgressProjects)}
+              detail={
+                inProgressProjects > 0
+                  ? 'Currently being built'
+                  : 'No active builds'
+              }
+            />
+            <StatCard
+              label="Ideas"
+              value={String(ideaProjects)}
+              detail={
+                ideaProjects > 0 ? 'Waiting to start' : 'No ideas parked'
+              }
+            />
+          </section>
 
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  GitHub Repository URL or Path
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. https://github.com/torvalds/linux or facebook/react"
-                  value={githubRepoInput}
-                  onChange={(e) => setGithubRepoInput(e.target.value)}
-                  className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500 font-mono"
-                />
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Enter any repository URL. Student OS will pull real commit telemetry, primary languages, and stars.
-                </p>
-              </div>
+          {projectsError && (
+            <ErrorState
+              title="Could not refresh projects"
+              message={projectsError}
+              onRetry={() => void loadProjects()}
+              compact
+            />
+          )}
 
-              {githubError && (
-                <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs border border-red-200">
-                  {githubError}
-                </div>
-              )}
+          {actionError && (
+            <InlineError
+              message={actionError}
+              onDismiss={() => setActionError(null)}
+            />
+          )}
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsGithubModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConnectGithub}
-                  disabled={connectingGithub || !githubRepoInput.trim()}
-                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition disabled:opacity-50 cursor-pointer active:translate-y-[1px]"
-                >
-                  {connectingGithub ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Syncing Telemetry...</span>
-                    </>
-                  ) : (
-                    <>
-                      <GithubIcon className="w-3.5 h-3.5" />
-                      <span>Connect Repository</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Add Custom Project Modal */}
-      {isAddProjectOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-                  <Plus className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Add Portfolio Project</h3>
-                  <p className="text-xs text-slate-500">Record a practical implementation to verify proof-of-work.</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsAddProjectOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddCustomProject} className="space-y-3">
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Project Title</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Distributed Task Queue or RAG Pipeline"
-                  value={newProjectData.title}
-                  onChange={(e) => setNewProjectData({ ...newProjectData, title: e.target.value })}
-                  className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Description</label>
-                <textarea
-                  rows={2}
-                  placeholder="What problem does this project solve? What architecture did you use?"
-                  value={newProjectData.description}
-                  onChange={(e) => setNewProjectData({ ...newProjectData, description: e.target.value })}
-                  className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Tech Stack (comma separated)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Python, FastAPI, Docker, PostgreSQL"
-                  value={newProjectData.techStack}
-                  onChange={(e) => setNewProjectData({ ...newProjectData, techStack: e.target.value })}
-                  className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500 font-mono"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Category</label>
-                  <select
-                    value={newProjectData.category}
-                    onChange={(e) => setNewProjectData({ ...newProjectData, category: e.target.value })}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none"
-                  >
-                    <option value="Backend">Backend</option>
-                    <option value="Frontend">Frontend</option>
-                    <option value="Full Stack">Full Stack</option>
-                    <option value="AI / ML">AI / ML</option>
-                    <option value="DevOps">DevOps</option>
-                    <option value="Systems">Systems</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Status</label>
-                  <select
-                    value={newProjectData.status}
-                    onChange={(e: any) => setNewProjectData({ ...newProjectData, status: e.target.value })}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none"
-                  >
-                    <option value="In Progress">In Progress</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Idea">Idea</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">GitHub Repo URL (optional)</label>
-                  <input
-                    type="url"
-                    placeholder="https://github.com/..."
-                    value={newProjectData.githubUrl}
-                    onChange={(e) => setNewProjectData({ ...newProjectData, githubUrl: e.target.value })}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Live URL (optional)</label>
-                  <input
-                    type="url"
-                    placeholder="https://..."
-                    value={newProjectData.liveUrl}
-                    onChange={(e) => setNewProjectData({ ...newProjectData, liveUrl: e.target.value })}
-                    className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsAddProjectOpen(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition cursor-pointer"
-                >
-                  Save to Portfolio
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* AI Project Architect Modal */}
-      {isArchitectOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
-                  <Cpu className="w-4 h-4 text-indigo-400" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">AI Project Architect</h3>
-                  <p className="text-xs text-slate-500">Designs production-grade portfolio projects grounded in your roadmap gaps.</p>
-                </div>
-              </div>
-              <button 
-                onClick={() => { setIsArchitectOpen(false); setGeneratedBlueprint(null); }}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {!generatedBlueprint ? (
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    Target Skill or Gap Focus (optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. RAG & Vector Databases, FastAPI Concurrency, or Kubernetes"
-                    value={architectTopic}
-                    onChange={(e) => setArchitectTopic(e.target.value)}
-                    className="w-full text-xs px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-400"
-                  />
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Leave blank to automatically architect a project for your current roadmap milestone.
-                  </p>
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
+              role="group"
+              aria-label="Filter projects by status"
+            >
+              {TABS.map((tab) => {
+                const count =
+                  tab.key === 'All'
+                    ? projects.length
+                    : projects.filter((project) => project.status === tab.key)
+                        .length;
+                const active = selectedTab === tab.key;
+                return (
                   <button
-                    onClick={() => setIsArchitectOpen(false)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setSelectedTab(tab.key)}
+                    aria-pressed={active}
+                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-3 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-accent/30 bg-accent-soft text-accent-ink'
+                        : 'border-line bg-surface text-ink-soft hover:bg-well'
+                    }`}
                   >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleGenerateBlueprint}
-                    disabled={generatingBlueprint}
-                    className="flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition shadow-xs disabled:opacity-50 cursor-pointer"
-                  >
-                    <Cpu className="w-4 h-4" />
-                    <span>{generatingBlueprint ? 'Architecting Blueprint...' : 'Generate Project Blueprint'}</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4 animate-in fade-in text-xs">
-                <div className="p-4 rounded-2xl bg-indigo-50/80 border border-indigo-200 space-y-1">
-                  <span className="text-[10px] font-bold text-indigo-700 block uppercase">Generated Blueprint</span>
-                  <h4 className="text-base font-extrabold text-indigo-950">{generatedBlueprint.title}</h4>
-                  <p className="text-indigo-800 leading-relaxed">{generatedBlueprint.description}</p>
-                </div>
-
-                {/* Tech Stack */}
-                <div>
-                  <span className="font-bold text-slate-800 block mb-1">Recommended Tech Stack:</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {generatedBlueprint.techStack?.map((t: string) => (
-                      <span key={t} className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200 text-[11px] font-medium font-mono">
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Milestones */}
-                <div className="space-y-2">
-                  <span className="font-bold text-slate-800 block">Step-by-Step Architecture Milestones:</span>
-                  {generatedBlueprint.milestones?.map((m: any, idx: number) => (
-                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                      <p className="font-bold text-slate-900">Step {m.step}: {m.title}</p>
-                      <ul className="list-disc list-inside text-slate-600 text-[11px]">
-                        {m.tasks?.map((tsk: string, tidx: number) => (
-                          <li key={tidx}>{tsk}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Starter Code Snippet */}
-                {generatedBlueprint.starterBoilerplate && (
-                  <div className="space-y-1">
-                    <span className="font-bold text-slate-800 block">Starter Code Skeleton:</span>
-                    <pre className="p-3 rounded-xl bg-slate-900 text-emerald-400 font-mono text-[10px] overflow-x-auto">
-                      {generatedBlueprint.starterBoilerplate}
-                    </pre>
-                  </div>
-                )}
-
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-[11px] flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Project saved to your portfolio with status 'In Progress'!</span>
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                  <button
-                    onClick={() => { setIsArchitectOpen(false); setGeneratedBlueprint(null); }}
-                    className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition cursor-pointer"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 2. Main Content (2 Columns: Left 8 cols, Right 4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Projects Feed */}
-        <div className="lg:col-span-8 space-y-4">
-          {/* Tabs bar */}
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
-            {(['All', 'In Progress', 'Completed', 'Idea'] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setSelectedTab(tab)}
-                className={`px-4 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                  selectedTab === tab
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-
-          {/* Project Cards */}
-          <div className="space-y-4">
-            {filteredProjects.length === 0 ? (
-              <div className="bg-white rounded-2xl p-8 border border-slate-200/80 text-center space-y-4 shadow-2xs">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto ring-1 ring-slate-200">
-                  <FolderGit2 className="w-6 h-6 text-indigo-600" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    {selectedTab === 'All' ? 'No Connected Projects' : `No projects marked '${selectedTab}'`}
-                  </h3>
-                  <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed mt-1">
-                    {selectedTab === 'All'
-                      ? "Your proof-of-work portfolio is currently clean. Connect a live GitHub repository to pull code telemetry, or use the Project Architect to generate a production-ready blueprint."
-                      : `You haven't added or tagged any projects with status '${selectedTab}'.`}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                  <button
-                    onClick={() => setIsGithubModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
-                  >
-                    <GithubIcon className="w-3.5 h-3.5" />
-                    <span>Connect GitHub Repository</span>
-                  </button>
-                  <button
-                    onClick={() => { setIsArchitectOpen(true); setGeneratedBlueprint(null); }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
-                  >
-                    <Cpu className="w-3.5 h-3.5" />
-                    <span>Architect AI Blueprint</span>
-                  </button>
-                  <button
-                    onClick={() => setIsAddProjectOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer border border-slate-200"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Custom Project</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              filteredProjects.map((project) => (
-              <SpotlightCard
-                key={project.id}
-                className="p-5 space-y-4"
-                spotlightColor="rgba(99, 102, 241, 0.08)"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center shrink-0 mt-0.5 ring-1 ring-slate-200">
-                      <Code2 className="w-5 h-5 text-indigo-600" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm sm:text-base font-bold text-slate-900">{project.title}</h3>
-                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          project.status === 'Completed'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : project.status === 'In Progress'
-                            ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}>
-                          {project.status}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-600 mt-1 leading-relaxed">{project.description}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-start shrink-0">
-                    <span className="text-[11px] font-mono text-slate-500">
-                      {project.difficulty}
-                    </span>
-                    <button
-                      onClick={() => handleDeleteProject(project.id)}
-                      title="Remove project"
-                      className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    {tab.label}
+                    <span
+                      className={`mono text-[10px] ${
+                        active ? 'text-accent-ink/70' : 'text-ink-muted'
+                      }`}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-                {/* Tech stack chips */}
-                <div className="flex flex-wrap gap-1.5">
-                  {project.techStack.map((tech) => (
-                    <span key={tech} className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono font-medium">
+            <button
+              type="button"
+              onClick={openArchitect}
+              className="btn-ghost self-start sm:self-auto"
+            >
+              <Cpu className="h-4 w-4" strokeWidth={1.75} />
+              Project architect
+            </button>
+          </div>
+
+          {projects.length === 0 ? (
+            <EmptyState
+              title="No projects yet"
+              description="Add something you have built, or link a GitHub repository as proof of work."
+              figure="drawer"
+              action={
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button type="button" onClick={openAddProject} className="btn-primary">
+                    <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Add your first project
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openGithubModal}
+                    className="btn-secondary"
+                  >
+                    <GithubIcon className="h-3.5 w-3.5" />
+                    Import from GitHub
+                  </button>
+                </div>
+              }
+            />
+          ) : filteredProjects.length === 0 ? (
+            <EmptyState
+              title={`No ${selectedTabLabel.toLowerCase()} projects`}
+              description="Nothing in your portfolio has this status right now."
+              figure="plot"
+              compact
+              action={
+                <button
+                  type="button"
+                  onClick={() => setSelectedTab('All')}
+                  className="btn-secondary"
+                >
+                  Show all projects
+                </button>
+              }
+            />
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {filteredProjects.map((project) => (
+                <ProjectCard
+                  key={project.id}
+                  project={project}
+                  expanded={expandedProjectId === project.id}
+                  confirmingDelete={confirmingDeleteId === project.id}
+                  deleting={deletingProject === project.id}
+                  togglingMilestone={togglingMilestone}
+                  onToggleExpanded={() =>
+                    setExpandedProjectId((current) =>
+                      current === project.id ? null : project.id
+                    )
+                  }
+                  onAskDelete={() => setConfirmingDeleteId(project.id)}
+                  onCancelDelete={() => setConfirmingDeleteId(null)}
+                  onConfirmDelete={() => void handleDeleteProject(project)}
+                  onToggleMilestone={(milestone) =>
+                    void handleToggleMilestone(project, milestone)
+                  }
+                />
+              ))}
+            </div>
+          )}
+
+          <p className="text-[11px] leading-relaxed text-ink-muted">
+            Progress is derived from completed milestones. Repository and live
+            links open in a new tab.
+          </p>
+        </>
+      )}
+
+      {/* Project modals */}
+
+      <Modal
+        open={isGithubModalOpen}
+        onClose={closeGithubModal}
+        title="Import from GitHub"
+        description="Link a repository as proof of work in your portfolio."
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeGithubModal}
+              disabled={connectingGithub}
+              className="btn-ghost"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="github-import-form"
+              disabled={connectingGithub}
+              className="btn-primary"
+            >
+              {connectingGithub ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+              ) : (
+                <GithubIcon className="h-3.5 w-3.5" />
+              )}
+              {connectingGithub ? 'Linking…' : 'Link repository'}
+            </button>
+          </>
+        }
+      >
+        <form
+          id="github-import-form"
+          onSubmit={handleConnectGithub}
+          className="space-y-4"
+        >
+          <div>
+            <label htmlFor="github-repo" className="field-label">
+              Repository
+            </label>
+            <input
+              id="github-repo"
+              type="text"
+              required
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="owner/repo or https://github.com/owner/repo"
+              value={githubRepoInput}
+              onChange={(event) => setGithubRepoInput(event.target.value)}
+              aria-describedby="github-repo-hint"
+              className="field-input mono"
+            />
+            <p
+              id="github-repo-hint"
+              className="mt-1.5 text-[11px] leading-relaxed text-ink-muted"
+            >
+              The repository is stored as a link. Commits, stars and build
+              status are not synced by this action.
+            </p>
+          </div>
+
+          {githubError && (
+            <p
+              role="alert"
+              className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-[11px] text-danger"
+            >
+              {githubError}
+            </p>
+          )}
+        </form>
+      </Modal>
+
+      <Modal
+        open={isAddProjectOpen}
+        onClose={closeAddProject}
+        title="New project"
+        description="Record something you have built or are about to build."
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeAddProject}
+              disabled={creatingProject}
+              className="btn-ghost"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="project-form"
+              disabled={creatingProject}
+              className="btn-primary"
+            >
+              {creatingProject ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+              ) : (
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+              )}
+              {creatingProject ? 'Creating…' : 'Create project'}
+            </button>
+          </>
+        }
+      >
+        <form id="project-form" onSubmit={handleCreateProject} className="space-y-4">
+          <div>
+            <label htmlFor="project-title" className="field-label">
+              Title
+            </label>
+            <input
+              id="project-title"
+              type="text"
+              required
+              maxLength={120}
+              placeholder="Distributed task queue"
+              value={newProjectData.title}
+              onChange={(event) =>
+                setNewProjectData((form) => ({
+                  ...form,
+                  title: event.target.value,
+                }))
+              }
+              className="field-input"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="project-description" className="field-label">
+              Description
+            </label>
+            <textarea
+              id="project-description"
+              required
+              rows={3}
+              maxLength={2000}
+              placeholder="What it does, who it is for, and what you want to prove with it."
+              value={newProjectData.description}
+              onChange={(event) =>
+                setNewProjectData((form) => ({
+                  ...form,
+                  description: event.target.value,
+                }))
+              }
+              className="field-textarea resize-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="project-tech" className="field-label">
+              Tech stack <span className="font-normal text-ink-muted">optional</span>
+            </label>
+            <input
+              id="project-tech"
+              type="text"
+              placeholder="TypeScript, Postgres, Redis"
+              value={newProjectData.techStack}
+              onChange={(event) =>
+                setNewProjectData((form) => ({
+                  ...form,
+                  techStack: event.target.value,
+                }))
+              }
+              aria-describedby="project-tech-hint"
+              className="field-input"
+            />
+            <p
+              id="project-tech-hint"
+              className="mt-1.5 text-[11px] text-ink-muted"
+            >
+              Separate technologies with commas.
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="project-status" className="field-label">
+                Status
+              </label>
+              <select
+                id="project-status"
+                value={newProjectData.status}
+                onChange={(event) =>
+                  setNewProjectData((form) => ({
+                    ...form,
+                    status: event.target.value as ProjectStatus,
+                  }))
+                }
+                className="field-select"
+              >
+                <option value="In Progress">In progress</option>
+                <option value="Completed">Completed</option>
+                <option value="Idea">Idea</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="project-difficulty" className="field-label">
+                Difficulty
+              </label>
+              <select
+                id="project-difficulty"
+                value={newProjectData.difficulty}
+                onChange={(event) =>
+                  setNewProjectData((form) => ({
+                    ...form,
+                    difficulty: event.target.value as Project['difficulty'],
+                  }))
+                }
+                className="field-select"
+              >
+                <option value="Beginner Friendly">Beginner friendly</option>
+                <option value="Intermediate">Intermediate</option>
+                <option value="Advanced">Advanced</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="project-github" className="field-label">
+                GitHub URL <span className="font-normal text-ink-muted">optional</span>
+              </label>
+              <input
+                id="project-github"
+                type="text"
+                placeholder="owner/repo or full URL"
+                value={newProjectData.githubUrl}
+                onChange={(event) =>
+                  setNewProjectData((form) => ({
+                    ...form,
+                    githubUrl: event.target.value,
+                  }))
+                }
+                className="field-input mono"
+              />
+            </div>
+            <div>
+              <label htmlFor="project-live" className="field-label">
+                Live URL <span className="font-normal text-ink-muted">optional</span>
+              </label>
+              <input
+                id="project-live"
+                type="url"
+                placeholder="https://example.com"
+                value={newProjectData.liveUrl}
+                onChange={(event) =>
+                  setNewProjectData((form) => ({
+                    ...form,
+                    liveUrl: event.target.value,
+                  }))
+                }
+                className="field-input mono"
+              />
+            </div>
+          </div>
+
+          <p className="text-[11px] leading-relaxed text-ink-muted">
+            New projects start with four default milestones. Mark them complete
+            on the card to update progress.
+          </p>
+
+          {projectFormError && (
+            <p
+              role="alert"
+              className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-[11px] text-danger"
+            >
+              {projectFormError}
+            </p>
+          )}
+        </form>
+      </Modal>
+
+      <Modal
+        open={isArchitectOpen}
+        onClose={closeArchitect}
+        title="Project architect"
+        description="Generate a scoped project and save it directly to your portfolio."
+        size="lg"
+        footer={
+          generatedBlueprint ? (
+            <button type="button" onClick={closeArchitect} className="btn-primary">
+              Done
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={closeArchitect}
+                disabled={generatingBlueprint}
+                className="btn-ghost"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="architect-form"
+                disabled={generatingBlueprint}
+                className="btn-primary"
+              >
+                {generatingBlueprint ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                ) : (
+                  <Cpu className="h-3.5 w-3.5" strokeWidth={1.75} />
+                )}
+                {generatingBlueprint ? 'Generating…' : 'Generate blueprint'}
+              </button>
+            </>
+          )
+        }
+      >
+        {generatedBlueprint ? (
+          <div className="space-y-4">
+            <div className="rounded-md border border-success/20 bg-success-soft px-3 py-2.5 text-[11px] leading-relaxed text-success">
+              This project was generated and saved with its milestones. Track it
+              from the portfolio once you close this panel.
+            </div>
+
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-[16px] font-semibold text-ink">
+                  {generatedBlueprint.title || 'Generated project'}
+                </h3>
+                {generatedBlueprint.difficulty && (
+                  <span className="badge">{generatedBlueprint.difficulty}</span>
+                )}
+                {generatedBlueprint.estimatedHours ? (
+                  <span className="badge">
+                    {generatedBlueprint.estimatedHours}h estimate
+                  </span>
+                ) : null}
+              </div>
+              {generatedBlueprint.description && (
+                <p className="mt-1.5 text-[12px] leading-relaxed text-ink-soft">
+                  {generatedBlueprint.description}
+                </p>
+              )}
+            </div>
+
+            {blueprintTech.length > 0 && (
+              <div>
+                <h4 className="text-[11px] font-semibold text-ink">Stack</h4>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {blueprintTech.map((tech) => (
+                    <span key={tech} className="badge">
                       {tech}
                     </span>
                   ))}
                 </div>
+              </div>
+            )}
 
-                {/* GitHub Telemetry Bar */}
-                {project.githubUrl && (
-                  <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-slate-950 text-slate-200 text-[11px] font-mono border border-slate-800">
-                    <div className="flex items-center gap-1.5 text-emerald-400 font-bold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                      <span>Verified Git Telemetry</span>
-                    </div>
-                    <span className="text-slate-600">•</span>
-                    <div className="flex items-center gap-1 text-slate-300">
-                      <GitCommit className="w-3 h-3 text-indigo-400" />
-                      <span>{project.commitSha || '7a2f1b4'}</span>
-                    </div>
-                    <span className="text-slate-600">•</span>
-                    <div className="flex items-center gap-1 text-slate-300">
-                      <GitBranch className="w-3 h-3 text-slate-400" />
-                      <span>{project.branch || 'main'}</span>
-                    </div>
-                    {project.stars !== undefined && project.stars > 0 && (
-                      <>
-                        <span className="text-slate-600">•</span>
-                        <div className="flex items-center gap-1 text-amber-400">
-                          <Star className="w-3 h-3 fill-amber-400" />
-                          <span>{project.stars}</span>
-                        </div>
-                      </>
-                    )}
-                    <div className="ml-auto">
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-bold">
-                        build • passing
+            {blueprintArchitecture && (
+              <div>
+                <h4 className="text-[11px] font-semibold text-ink">Architecture</h4>
+                <div className="mt-1.5 max-h-56 overflow-y-auto rounded-md border border-line bg-well px-3 py-2.5">
+                  <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-ink-soft">
+                    {blueprintArchitecture}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {blueprintMilestones.length > 0 && (
+              <div>
+                <h4 className="text-[11px] font-semibold text-ink">Milestones</h4>
+                <ol className="mt-1.5 space-y-1.5">
+                  {blueprintMilestones.map((milestone, index) => (
+                    <li key={`${milestone.title}-${index}`} className="flex gap-2.5">
+                      <span className="mono mt-0.5 text-[10px] text-ink-muted">
+                        {String(index + 1).padStart(2, '0')}
                       </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Progress bar */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400 font-medium">Progress</span>
-                    <span className="font-bold text-slate-700">{project.progress}%</span>
-                  </div>
-                  <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                    <div
-                      className={`h-1.5 rounded-full transition-all duration-300 ${
-                        project.progress === 100 ? 'bg-emerald-500' : 'bg-indigo-600'
-                      }`}
-                      style={{ width: `${project.progress}%` }}
-                    />
-                  </div>
-                </div>
-
-                {/* Action Buttons */}
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    {project.githubUrl && (
-                      <a
-                        href={project.githubUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition border border-slate-200"
-                      >
-                        <GithubIcon className="w-3.5 h-3.5" />
-                        <span>GitHub</span>
-                      </a>
-                    )}
-                    {project.liveUrl && (
-                      <a
-                        href={project.liveUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Live Demo</span>
-                      </a>
-                    )}
-                  </div>
-
-                  <span className="text-[11px] font-mono text-slate-400">
-                    Category: {project.category}
-                  </span>
-                </div>
-              </SpotlightCard>
-            )))}
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-medium text-ink">
+                          {milestone.title}
+                        </p>
+                        {milestone.description && (
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                            {milestone.description}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </div>
-        </div>
-
-        {/* Right Column: AI Suggestions & Stats */}
-        <div className="lg:col-span-4 space-y-4">
-          {/* Project Stats Card */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Proof of Work Telemetry</h3>
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="p-3 rounded-xl bg-slate-50 text-center border border-slate-100">
-                <span className="text-xl font-extrabold text-slate-900 block font-mono">
-                  <CountUp end={totalProjects} duration={800} />
-                </span>
-                <span className="text-[11px] text-slate-500 font-medium">Total Projects</span>
-              </div>
-              <div className="p-3 rounded-xl bg-emerald-50/60 text-center border border-emerald-100">
-                <span className="text-xl font-extrabold text-emerald-600 block font-mono">
-                  <CountUp end={completedProjects} duration={800} />
-                </span>
-                <span className="text-[11px] text-emerald-700 font-medium">Completed</span>
-              </div>
-              <div className="p-3 rounded-xl bg-indigo-50/60 text-center border border-indigo-100">
-                <span className="text-xl font-extrabold text-indigo-600 block font-mono">
-                  <CountUp end={inProgressProjects} duration={800} />
-                </span>
-                <span className="text-[11px] text-indigo-700 font-medium">In Progress</span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 text-center border border-slate-100">
-                <span className="text-xl font-extrabold text-slate-700 block font-mono">
-                  <CountUp end={ideaProjects} duration={800} />
-                </span>
-                <span className="text-[11px] text-slate-500 font-medium">Backlog / Ideas</span>
-              </div>
-            </div>
-          </div>
-
-          {/* AI Project Suggestions */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
-            <div className="flex items-center gap-2">
-              <Terminal className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Recommended Architectures</h3>
+        ) : (
+          <form id="architect-form" onSubmit={handleGenerateBlueprint} className="space-y-4">
+            <div>
+              <label htmlFor="architect-topic" className="field-label">
+                What do you want to build?
+              </label>
+              <input
+                id="architect-topic"
+                type="text"
+                required
+                maxLength={160}
+                placeholder="A real-time collaborative code review tool"
+                value={architectTopic}
+                onChange={(event) => setArchitectTopic(event.target.value)}
+                aria-describedby="architect-topic-hint"
+                className="field-input"
+              />
+              <p
+                id="architect-topic-hint"
+                className="mt-1.5 text-[11px] leading-relaxed text-ink-muted"
+              >
+                The blueprint is generated with your configured AI provider and
+                saved immediately. No duplicate is created when you close this
+                panel.
+              </p>
             </div>
 
-            {/* Suggestion tabs */}
-            <div className="flex items-center gap-1 overflow-x-auto pb-1">
-              {(['For You', 'Trending', 'By Skill', 'Hackathon'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setSuggestionTab(tab)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
-                    suggestionTab === tab
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
+            {generatingBlueprint && (
+              <div className="space-y-2" role="status" aria-live="polite">
+                <p className="text-[11px] text-ink-muted">
+                  Generating scope, architecture and milestones…
+                </p>
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-5/6" />
+                <Skeleton className="h-3 w-2/3" />
+              </div>
+            )}
 
-            <div className="space-y-3">
-              {suggestions[suggestionTab].map((sug, idx) => (
-                <div key={idx} className="p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold text-slate-800">{sug.title}</h4>
-                    <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
-                      {sug.badge}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">{sug.desc}</p>
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="flex gap-1 flex-wrap">
-                      {sug.stack.map(st => (
-                        <span key={st} className="text-[10px] font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-600">
-                          {st}
-                        </span>
-                      ))}
-                    </div>
-                    <button 
-                      onClick={() => handleAddSuggestionToProjects(sug)}
-                      className="text-xs font-bold text-indigo-600 hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>Build</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+            {blueprintError && (
+              <p
+                role="alert"
+                className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2 text-[11px] text-danger"
+              >
+                {blueprintError}
+              </p>
+            )}
+          </form>
+        )}
+      </Modal>
     </div>
   );
 };
+

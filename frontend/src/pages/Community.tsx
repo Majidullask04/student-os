@@ -1,357 +1,540 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Users2, 
-  MessageSquare, 
-  Heart, 
-  Share2, 
-  Send, 
-  Pin, 
-  Calendar, 
-  Image, 
-  Link as LinkIcon, 
-  BarChart2, 
-  FolderGit2, 
-  Check, 
-  ExternalLink,
-  Search,
-  Plus
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Heart,
+  MessageSquare,
+  PenLine,
+  Send,
+  Users2,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { CommunityPost } from '../types';
-import confetti from 'canvas-confetti';
 import { PageHeader } from '../components/ui/PageHeader';
+import { Skeleton } from '../components/ui/Skeleton';
+import { ErrorState } from '../components/ui/ErrorState';
+import { EmptyState } from '../components/ui/EmptyState';
 import { useToast } from '../components/ui/Toast';
 
-export const Community: React.FC = () => {
-  const { success, info } = useToast();
-  const [posts, setPosts] = useState<CommunityPost[]>([]);
-  const [activeTab, setActiveTab] = useState<'Feed' | 'Study Groups' | 'Events' | 'Find Buddies' | 'Creator Communities'>('Feed');
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [newTitle, setNewTitle] = useState('');
-  const [newBody, setNewBody] = useState('');
-  const [joinedGroups, setJoinedGroups] = useState<Record<string, boolean>>({});
+interface PostView {
+  id: string;
+  authorName: string;
+  category: string;
+  title: string;
+  body: string;
+  createdAt?: string;
+  upvotes: number;
+  replies: number;
+  hasUpvoted: boolean;
+}
 
-  useEffect(() => {
-    api.getCommunityPosts().then(setPosts);
+const CATEGORIES = [
+  'All',
+  'General',
+  'AI/ML',
+  'DevOps',
+  'Web Dev',
+  'Projects',
+  'DSA',
+  'Career & Jobs',
+];
+
+const COMPOSE_CATEGORIES = CATEGORIES.filter((category) => category !== 'All');
+
+/** `/community/posts` returns `content`, `upvotes`, `replies` and `hasUpvoted`. */
+function normalizePost(raw: any): PostView {
+  return {
+    id: String(raw?.id ?? ''),
+    authorName:
+      raw?.authorName || raw?.author_name || raw?.author || 'Student',
+    category: raw?.category || 'General',
+    title: raw?.title || 'Untitled discussion',
+    body: raw?.content ?? raw?.body ?? '',
+    createdAt: raw?.createdAt || raw?.created_at || undefined,
+    upvotes: Number(raw?.upvotes ?? raw?.likesCount ?? 0) || 0,
+    replies: Number(raw?.replies ?? raw?.reply_count ?? raw?.commentsCount ?? 0) || 0,
+    hasUpvoted: Boolean(raw?.hasUpvoted ?? raw?.has_upvoted ?? raw?.isLiked),
+  };
+}
+
+function relativeTime(value?: string) {
+  if (!value) return '';
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return '';
+  const diff = Math.max(0, Date.now() - then);
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(then).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function initials(name: string) {
+  const words = name
+    .replace(/[^A-Za-z0-9 ]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return 'S';
+  return words
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join('')
+    .toUpperCase();
+}
+
+export const Community: React.FC = () => {
+  const { success } = useToast();
+
+  const [posts, setPosts] = useState<PostView[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [postCategory, setPostCategory] = useState('General');
+  const [submitting, setSubmitting] = useState(false);
+  const [composeError, setComposeError] = useState<string | null>(null);
+
+  const [votingIds, setVotingIds] = useState<Record<string, boolean>>({});
+  const [voteErrors, setVoteErrors] = useState<Record<string, string>>({});
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setVoteErrors({});
+    try {
+      const data = await api.getCommunityPosts();
+      setPosts((Array.isArray(data) ? data : []).map(normalizePost));
+    } catch (err) {
+      setPosts([]);
+      setError(
+        err instanceof Error ? err.message : 'The community feed could not be loaded.'
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleCreatePost = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim() || !newBody.trim()) return;
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-    const created = await api.createPost(newTitle.trim(), newBody.trim(), selectedCategory === 'All' ? 'AI/ML' : selectedCategory);
-    setPosts([created, ...posts]);
-    setNewTitle('');
-    setNewBody('');
-    confetti({ particleCount: 35, spread: 60, origin: { y: 0.7 } });
-    success('Discussion Published!', 'Your post is now live on the community stream.');
-  };
+  const filteredPosts = useMemo(() => {
+    if (selectedCategory === 'All') return posts;
+    return posts.filter((post) =>
+      post.category.toLowerCase().includes(selectedCategory.toLowerCase())
+    );
+  }, [posts, selectedCategory]);
 
-  const handleToggleLike = async (postId: string) => {
-    const isLiked = await api.toggleLikePost(postId);
-    setPosts(prev => prev.map(p => {
-      if (p.id === postId) {
-        return {
-          ...p,
-          isLiked,
-          likesCount: p.likesCount + (isLiked ? 1 : -1)
-        };
-      }
-      return p;
-    }));
-  };
+  const totalReplies = useMemo(
+    () => posts.reduce((total, post) => total + post.replies, 0),
+    [posts]
+  );
+  const myUpvotes = useMemo(
+    () => posts.filter((post) => post.hasUpvoted).length,
+    [posts]
+  );
 
-  const handleToggleJoin = (groupId: string) => {
-    const nextJoined = !joinedGroups[groupId];
-    setJoinedGroups(prev => ({ ...prev, [groupId]: nextJoined }));
-    if (nextJoined) {
-      confetti({ particleCount: 20, spread: 45, origin: { y: 0.8 } });
-      success('Joined Study Group!', 'You are now part of this active cohort.');
-    } else {
-      info('Left Group', 'You left the study cohort.');
+  const canSubmit = title.trim().length > 0 && body.trim().length > 0 && !submitting;
+
+  const handleCreate = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (!title.trim() || !body.trim() || submitting) return;
+
+    const nextTitle = title.trim();
+    const nextBody = body.trim();
+    setSubmitting(true);
+    setComposeError(null);
+
+    try {
+      const created: any = await api.createPost(nextTitle, nextBody, postCategory);
+      const normalized = normalizePost({
+        ...created,
+        title: created?.title || nextTitle,
+        content: created?.content ?? nextBody,
+        category: created?.category || postCategory,
+        authorName: created?.authorName || created?.author_name || created?.author,
+        createdAt: created?.createdAt || new Date().toISOString(),
+        replies: created?.replies ?? 0,
+        hasUpvoted: created?.hasUpvoted ?? true,
+      });
+
+      setPosts((prev) => [normalized, ...prev]);
+      setTitle('');
+      setBody('');
+      setSelectedCategory('All');
+      success('Discussion published', 'Your post is now in the community feed.');
+    } catch (err) {
+      setComposeError(
+        err instanceof Error ? err.message : 'Your post could not be published.'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const categories = ['All', 'AI/ML', 'DevOps', 'Web Dev', 'Projects', 'DSA', 'Career & Jobs'];
+  const handleToggleLike = async (post: PostView) => {
+    if (votingIds[post.id]) return;
 
-  const filteredPosts = posts.filter(p => {
-    if (selectedCategory === 'All') return true;
-    return p.category.toLowerCase().includes(selectedCategory.toLowerCase());
-  });
+    setVotingIds((prev) => ({ ...prev, [post.id]: true }));
+    setVoteErrors((prev) => {
+      const next = { ...prev };
+      delete next[post.id];
+      return next;
+    });
+
+    try {
+      const result: any = await api.toggleLikePost(post.id);
+      const upvotes = Number(result?.upvotes);
+      const hasUpvoted = Boolean(
+        result?.hasUpvoted ?? result?.has_upvoted ?? !post.hasUpvoted
+      );
+
+      setPosts((prev) =>
+        prev.map((item) =>
+          item.id === post.id
+            ? {
+                ...item,
+                hasUpvoted,
+                upvotes: Number.isFinite(upvotes)
+                  ? upvotes
+                  : Math.max(0, item.upvotes + (hasUpvoted ? 1 : -1)),
+              }
+            : item
+        )
+      );
+    } catch (err) {
+      setVoteErrors((prev) => ({
+        ...prev,
+        [post.id]:
+          err instanceof Error ? err.message : 'The vote was not recorded.',
+      }));
+    } finally {
+      setVotingIds((prev) => {
+        const next = { ...prev };
+        delete next[post.id];
+        return next;
+      });
+    }
+  };
+
+  const focusComposer = () => {
+    document.getElementById('post-title')?.focus();
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title="Community"
+          subtitle="Questions, build logs, and reviews from students working through the same material."
+          icon={Users2}
+        />
+        <Skeleton className="h-11 w-[340px] max-w-full" />
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="space-y-3 lg:col-span-8">
+            <Skeleton className="h-[240px]" />
+            <Skeleton className="h-[180px]" />
+            <Skeleton className="h-[180px]" />
+          </div>
+          <Skeleton className="h-[260px] lg:col-span-4" />
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* 1. Header */}
+    <div className="space-y-5">
       <PageHeader
-        title="Student Community"
-        subtitle="Connect · Learn · Build Together • Study groups, peer code reviews, and creator cohorts."
-        badge={`${posts.length} Active Threads`}
-        badgeColor="indigo"
-        icon={Users2}
-        breadcrumbs={[
-          { label: 'Knowledge' },
-          { label: 'Community' },
-        ]}
-        actions={
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {(['Feed', 'Study Groups', 'Events', 'Find Buddies', 'Creator Communities'] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer btn-tactile ${
-                  activeTab === tab
-                    ? 'bg-indigo-600 text-white shadow-xs font-bold'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
+        title="Community"
+        subtitle="Questions, build logs, and reviews from students working through the same material."
+        badge={
+          !error
+            ? `${posts.length} ${posts.length === 1 ? 'thread' : 'threads'}`
+            : undefined
         }
+        icon={Users2}
+        breadcrumbs={[{ label: 'Knowledge' }, { label: 'Community' }]}
       />
 
-      {/* 2. Category Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => setSelectedCategory(cat)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-              selectedCategory === cat
-                ? 'bg-purple-600 text-white shadow-xs'
-                : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200/70'
-            }`}
+      {error && (
+        <ErrorState
+          title="Community feed unavailable"
+          message={error}
+          onRetry={() => void load()}
+        />
+      )}
+
+      {!error && (
+        <>
+          <div
+            className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1"
+            role="group"
+            aria-label="Filter posts by category"
           >
-            {cat}
-          </button>
-        ))}
-      </div>
-
-      {/* 3. Main 2-Column Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Post Composer & Feed */}
-        <div className="lg:col-span-8 space-y-4">
-          {/* Post Composer */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
-            <div className="flex items-center gap-3">
-              <img
-                src="/student-avatar.jpg"
-                alt="User"
-                className="w-9 h-9 rounded-full object-cover ring-2 ring-indigo-500/20"
-              />
-              <span className="text-xs font-bold text-slate-800">
-                Share a learning milestone, project repo, or question...
-              </span>
-            </div>
-
-            <form onSubmit={handleCreatePost} className="space-y-2.5">
-              <input
-                type="text"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Post title (e.g. Just built my first FastAPI endpoint with PostgreSQL!)"
-                className="w-full text-xs font-semibold p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-indigo-400 transition"
-              />
-
-              <textarea
-                rows={3}
-                value={newBody}
-                onChange={(e) => setNewBody(e.target.value)}
-                placeholder="Share your breakthrough, what went well, or what you learned..."
-                className="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-indigo-400 transition"
-              />
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex items-center gap-1 text-slate-400">
-                  <button type="button" className="p-1.5 rounded-lg hover:bg-slate-100 hover:text-indigo-600 transition" title="Add Image">
-                    <Image className="w-4 h-4" />
-                  </button>
-                  <button type="button" className="p-1.5 rounded-lg hover:bg-slate-100 hover:text-indigo-600 transition" title="Add Link">
-                    <LinkIcon className="w-4 h-4" />
-                  </button>
-                  <button type="button" className="p-1.5 rounded-lg hover:bg-slate-100 hover:text-indigo-600 transition" title="Add Poll">
-                    <BarChart2 className="w-4 h-4" />
-                  </button>
-                  <button type="button" className="p-1.5 rounded-lg hover:bg-slate-100 hover:text-indigo-600 transition" title="Attach Project">
-                    <FolderGit2 className="w-4 h-4" />
-                  </button>
-                </div>
-
+            {CATEGORIES.map((category) => {
+              const active = selectedCategory === category;
+              return (
                 <button
-                  type="submit"
-                  disabled={!newTitle.trim() || !newBody.trim()}
-                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs transition disabled:opacity-40"
+                  key={category}
+                  type="button"
+                  onClick={() => setSelectedCategory(category)}
+                  aria-pressed={active}
+                  className={`h-8 shrink-0 rounded-md border px-3 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? 'border-accent/30 bg-accent-soft text-accent-ink'
+                      : 'border-line bg-surface text-ink-soft hover:bg-well'
+                  }`}
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Publish</span>
+                  {category}
                 </button>
-              </div>
-            </form>
+              );
+            })}
           </div>
 
-          {/* Posts Stream */}
-          <div className="space-y-4">
-            {filteredPosts.map((post) => (
-              <div
-                key={post.id}
-                className={`bg-white rounded-2xl p-5 border shadow-2xs transition duration-150 space-y-3.5 ${
-                  post.isPinned ? 'border-indigo-300 bg-indigo-50/10' : 'border-slate-200/80 hover:border-indigo-200'
-                }`}
-              >
-                {/* Post Author Row */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={post.authorAvatar}
-                      alt={post.authorName}
-                      className="w-10 h-10 rounded-full object-cover ring-2 ring-slate-100"
-                    />
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <h4 className="text-xs sm:text-sm font-bold text-slate-900">{post.authorName}</h4>
-                        {post.isPinned && (
-                          <span className="flex items-center gap-0.5 text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
-                            <Pin className="w-2.5 h-2.5 rotate-45" /> Pinned
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px] text-slate-400">
-                        <span>{post.timeAgo}</span>
-                        <span>•</span>
-                        <span className="font-semibold text-indigo-600">{post.category}</span>
-                      </div>
-                    </div>
-                  </div>
+          <div className="grid gap-5 lg:grid-cols-12">
+            <div className="space-y-3 lg:col-span-8">
+              <section className="surface p-4 sm:p-5">
+                <div className="flex items-center gap-2">
+                  <PenLine className="h-4 w-4 text-accent" strokeWidth={1.75} />
+                  <h2 className="text-[13px] font-semibold text-ink">Start a discussion</h2>
                 </div>
 
-                {/* Title & Body */}
-                <h3 className="text-sm font-bold text-slate-900 leading-snug">{post.title}</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">{post.body}</p>
-
-                {/* Hashtags */}
-                <div className="flex flex-wrap gap-1.5">
-                  {post.hashtags.map((ht) => (
-                    <span key={ht} className="text-[11px] font-medium text-indigo-600 hover:underline cursor-pointer">
-                      {ht}
-                    </span>
-                  ))}
-                </div>
-
-                {/* Action Counters */}
-                <div className="pt-2 border-t border-slate-100 flex items-center gap-4 text-xs font-semibold text-slate-500">
-                  <button
-                    onClick={() => handleToggleLike(post.id)}
-                    className={`flex items-center gap-1.5 hover:text-red-500 transition ${
-                      post.isLiked ? 'text-red-500 font-bold' : ''
-                    }`}
-                  >
-                    <Heart className={`w-4 h-4 ${post.isLiked ? 'fill-red-500 text-red-500' : ''}`} />
-                    <span>{post.likesCount}</span>
-                  </button>
-
-                  <button className="flex items-center gap-1.5 hover:text-indigo-600 transition">
-                    <MessageSquare className="w-4 h-4" />
-                    <span>{post.commentsCount} comments</span>
-                  </button>
-
-                  <button className="flex items-center gap-1.5 hover:text-indigo-600 transition ml-auto">
-                    <Share2 className="w-4 h-4" />
-                    <span>Share</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Right Column: Community Stats & Recommendations */}
-        <div className="lg:col-span-4 space-y-4">
-          {/* Community Stats */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Community Stats</h3>
-            <div className="grid grid-cols-2 gap-2.5 text-center">
-              <div className="p-2.5 rounded-xl bg-slate-50">
-                <span className="text-lg font-extrabold text-slate-900 block">12,480</span>
-                <span className="text-[10px] text-slate-500">Students Active</span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-purple-50">
-                <span className="text-lg font-extrabold text-purple-700 block">3,420</span>
-                <span className="text-[10px] text-purple-700">Discussions</span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-indigo-50">
-                <span className="text-lg font-extrabold text-indigo-700 block">240</span>
-                <span className="text-[10px] text-indigo-700">Study Groups</span>
-              </div>
-              <div className="p-2.5 rounded-xl bg-emerald-50">
-                <span className="text-lg font-extrabold text-emerald-700 block">18</span>
-                <span className="text-[10px] text-emerald-700">Weekly Events</span>
-              </div>
-            </div>
-          </div>
-
-          {/* AI Community Recommendations */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
-            <div className="flex items-center gap-2">
-              <Users2 className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-xs font-bold text-slate-900">Recommended Study Groups</h3>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              {[
-                { id: 'g1', name: 'FastAPI & RAG Builders', members: '482 members', tag: 'Direct Match' },
-                { id: 'g2', name: 'Karpathy Neural Networks Club', members: '1.2k members', tag: 'AI Pioneers' },
-                { id: 'g3', name: 'Daily LeetCode & DSA 75', members: '890 members', tag: 'Interview Prep' },
-              ].map((g) => (
-                <div key={g.id} className="p-3 rounded-xl border border-slate-100 bg-slate-50/50 flex items-center justify-between gap-2">
+                <form onSubmit={handleCreate} className="mt-3 space-y-3">
                   <div>
-                    <h4 className="font-bold text-slate-800">{g.name}</h4>
-                    <p className="text-[10px] text-slate-400 mt-0.5">{g.members} • {g.tag}</p>
+                    <label htmlFor="post-title" className="field-label">
+                      Title
+                    </label>
+                    <input
+                      id="post-title"
+                      type="text"
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                      placeholder="What did you build, break, or learn?"
+                      maxLength={140}
+                      className="field-input"
+                    />
                   </div>
-                  <button
-                    onClick={() => handleToggleJoin(g.id)}
-                    className={`px-3 py-1 rounded-xl text-xs font-semibold transition ${
-                      joinedGroups[g.id]
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                    }`}
-                  >
-                    {joinedGroups[g.id] ? 'Joined' : 'Join'}
-                  </button>
+
+                  <div>
+                    <label htmlFor="post-body" className="field-label">
+                      Details
+                    </label>
+                    <textarea
+                      id="post-body"
+                      rows={4}
+                      value={body}
+                      onChange={(event) => setBody(event.target.value)}
+                      placeholder="Include the context, what you tried, and where you are stuck."
+                      className="field-textarea resize-y"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="w-full sm:w-48">
+                      <label htmlFor="post-category" className="field-label">
+                        Category
+                      </label>
+                      <select
+                        id="post-category"
+                        value={postCategory}
+                        onChange={(event) => setPostCategory(event.target.value)}
+                        className="field-select"
+                      >
+                        {COMPOSE_CATEGORIES.map((category) => (
+                          <option key={category} value={category}>
+                            {category}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={!canSubmit}
+                      className="btn-primary"
+                    >
+                      <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      {submitting ? 'Publishing' : 'Publish'}
+                    </button>
+                  </div>
+
+                  {composeError && (
+                    <ErrorState
+                      title="Post not published"
+                      message={composeError}
+                      onRetry={() => void handleCreate()}
+                      compact
+                    />
+                  )}
+                </form>
+              </section>
+
+              {posts.length === 0 ? (
+                <EmptyState
+                  title="No discussions yet"
+                  description="The feed is empty. Start with what you built this week or a blocker you are working through."
+                  figure="query"
+                  action={
+                    <button type="button" onClick={focusComposer} className="btn-secondary">
+                      Write the first post
+                    </button>
+                  }
+                />
+              ) : filteredPosts.length === 0 ? (
+                <EmptyState
+                  title={`No posts in ${selectedCategory}`}
+                  description="Nothing has been posted in this category yet. Switch back to all threads."
+                  figure="query"
+                  compact
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory('All')}
+                      className="btn-secondary"
+                    >
+                      View all threads
+                    </button>
+                  }
+                />
+              ) : (
+                <div className="space-y-3">
+                  {filteredPosts.map((post) => {
+                    const busy = Boolean(votingIds[post.id]);
+                    const voteError = voteErrors[post.id];
+                    const timestamp = relativeTime(post.createdAt);
+                    return (
+                      <article key={post.id} className="surface p-4 sm:p-5">
+                        <header className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-line bg-well text-[11px] font-semibold text-ink-soft"
+                              aria-hidden="true"
+                            >
+                              {initials(post.authorName)}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-[12px] font-semibold text-ink">
+                                {post.authorName}
+                              </p>
+                              {timestamp && (
+                                <p className="mono text-[11px] text-ink-muted">{timestamp}</p>
+                              )}
+                            </div>
+                          </div>
+                          <span className="badge shrink-0">{post.category}</span>
+                        </header>
+
+                        <h2 className="mt-3 break-words text-[15px] font-semibold leading-snug text-ink">
+                          {post.title}
+                        </h2>
+                        {post.body && (
+                          <p className="mt-1.5 whitespace-pre-line break-words text-[13px] leading-relaxed text-ink-soft">
+                            {post.body}
+                          </p>
+                        )}
+
+                        <footer className="mt-4 flex flex-wrap items-center gap-4 border-t border-line pt-3">
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleLike(post)}
+                            disabled={busy}
+                            aria-pressed={post.hasUpvoted}
+                            aria-busy={busy}
+                            aria-label={
+                              post.hasUpvoted
+                                ? `Remove like from ${post.title}. ${post.upvotes} ${
+                                    post.upvotes === 1 ? 'like' : 'likes'
+                                  }.`
+                                : `Like ${post.title}. ${post.upvotes} ${
+                                    post.upvotes === 1 ? 'like' : 'likes'
+                                  }.`
+                            }
+                            className={`inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium transition-colors disabled:opacity-60 ${
+                              post.hasUpvoted
+                                ? 'text-accent'
+                                : 'text-ink-soft hover:bg-well hover:text-ink'
+                            }`}
+                          >
+                            <Heart
+                              className={`h-3.5 w-3.5 ${
+                                post.hasUpvoted ? 'fill-accent text-accent' : ''
+                              }`}
+                              strokeWidth={1.75}
+                            />
+                            <span className="mono">{post.upvotes}</span>
+                          </button>
+
+                          <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
+                            <MessageSquare
+                              className="h-3.5 w-3.5"
+                              strokeWidth={1.75}
+                              aria-hidden="true"
+                            />
+                            <span className="mono">{post.replies}</span>
+                            <span>{post.replies === 1 ? 'reply' : 'replies'}</span>
+                          </span>
+                        </footer>
+
+                        {voteError && (
+                          <div
+                            role="alert"
+                            className="mt-2 flex items-start justify-between gap-2 rounded-md border border-danger/20 bg-danger-soft px-2.5 py-2"
+                          >
+                            <p className="text-[11px] leading-snug text-danger">{voteError}</p>
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleLike(post)}
+                              className="shrink-0 text-[11px] font-semibold text-danger underline underline-offset-2"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
                 </div>
-              ))}
+              )}
             </div>
+
+            <aside className="space-y-3 lg:col-span-4">
+              <section className="surface p-4">
+                <h2 className="text-[13px] font-semibold text-ink">All threads</h2>
+                <dl className="mt-3 space-y-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-[11px] text-ink-muted">Threads</dt>
+                    <dd className="mono text-[12px] font-semibold text-ink">{posts.length}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-[11px] text-ink-muted">Replies</dt>
+                    <dd className="mono text-[12px] font-semibold text-ink">{totalReplies}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-[11px] text-ink-muted">Your upvotes</dt>
+                    <dd className="mono text-[12px] font-semibold text-ink">{myUpvotes}</dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="surface p-4">
+                <h2 className="text-[13px] font-semibold text-ink">Posting guidelines</h2>
+                <ul className="mt-2 space-y-2 text-[12px] leading-relaxed text-ink-soft">
+                  <li>Lead with what you built or tried.</li>
+                  <li>Include the error text and the smallest reproduction.</li>
+                  <li>Reply with context, not just a link.</li>
+                </ul>
+              </section>
+            </aside>
           </div>
-
-          {/* Upcoming Events */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-xs font-bold text-slate-900">Upcoming Live Events</h3>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                <span className="text-[10px] font-bold text-indigo-600">Tomorrow • 6:00 PM IST</span>
-                <h4 className="font-bold text-slate-800">Building Production RAG with LangChain</h4>
-                <p className="text-[11px] text-slate-500">Live coding session with open Q&A</p>
-                <button className="text-xs font-bold text-indigo-600 hover:underline pt-1 block">
-                  Register for Free →
-                </button>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                <span className="text-[10px] font-bold text-purple-600">Saturday • 8:00 PM IST</span>
-                <h4 className="font-bold text-slate-800">AI Engineer Resume Review & Roast</h4>
-                <p className="text-[11px] text-slate-500">Peer review and live feedback from tech leads</p>
-                <button className="text-xs font-bold text-indigo-600 hover:underline pt-1 block">
-                  Register for Free →
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 };

@@ -1,858 +1,1553 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Briefcase, 
-  Search, 
-  Target, 
-  CheckCircle2, 
-  AlertCircle, 
-  ExternalLink, 
-  MapPin, 
-  DollarSign, 
-  Clock, 
-  FileText, 
-  BrainCircuit, 
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertCircle,
   ArrowRight,
-  TrendingUp,
+  Briefcase,
   Check,
   Copy,
-  Plus,
-  X,
-  AlertTriangle,
+  ExternalLink,
+  FileText,
+  MapPin,
   RefreshCw,
-  Cpu,
-  ShieldCheck
+  Search,
+  Target,
+  X,
 } from 'lucide-react';
-import { api, getDynamicFallbackProfile } from '../services/api';
-import { Job, Profile, Roadmap, Project, ProgressMetric } from '../types';
-import confetti from 'canvas-confetti';
-import { SpotlightCard } from '../components/ui/SpotlightCard';
-import { ShinyText } from '../components/ui/ShinyText';
-import { CountUp } from '../components/ui/CountUp';
-import { GridPattern } from '../components/ui/GridPattern';
-import { Magnet } from '../components/ui/Magnet';
-import { DecryptedText } from '../components/ui/DecryptedText';
+import { api } from '../services/api';
+import type { Profile, Roadmap, Project, ProgressMetric } from '../types';
 import { PageHeader } from '../components/ui/PageHeader';
-import { useToast } from '../components/ui/Toast';
+import { Skeleton } from '../components/ui/Skeleton';
+import { ErrorState } from '../components/ui/ErrorState';
+import { EmptyState } from '../components/ui/EmptyState';
+import { DocumentBody } from '../components/career/DocumentBody';
+
+type CareerTab = 'Jobs' | 'Internships' | 'Resume' | 'Interview prep';
+
+const TABS: CareerTab[] = ['Jobs', 'Internships', 'Resume', 'Interview prep'];
+
+interface CareerJob {
+  id: string;
+  title: string;
+  company: string;
+  companyLogo: string | null;
+  location: string;
+  type: string;
+  salary: string | null;
+  description: string;
+  applyUrl: string | null;
+  skills: string[];
+  matchScore: number | null;
+  skillsMatched: string[];
+  skillsToImprove: string[];
+}
+
+interface ProfileSkill {
+  id: string;
+  name: string;
+  category: string | null;
+  proficiency: number;
+  level: string | null;
+  verified: boolean;
+}
+
+interface FitAnalysis {
+  jobId: string;
+  jobTitle: string;
+  company: string;
+  fitScore: number | null;
+  matchedSkills: string[];
+  missingSkills: string[];
+  recommendations: string[];
+}
+
+interface GeneratedDocument {
+  jobId: string;
+  title: string;
+  company: string;
+  content: string;
+}
+
+interface OperationError {
+  jobId: string | null;
+  message: string;
+}
+
+interface ParsedJd {
+  title: string;
+  requiredSkills: string[];
+  responsibilities: string[];
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+function clampPercent(value: unknown): number {
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.min(100, Math.max(0, Math.round(numeric)));
+}
+
+function toScore(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const numeric = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(numeric)) return null;
+  return Math.min(100, Math.max(0, Math.round(numeric)));
+}
+
+function toStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+}
+
+function normalizeJobs(value: unknown): CareerJob[] {
+  if (!Array.isArray(value)) return [];
+  const jobs: CareerJob[] = [];
+
+  value.forEach((raw: any) => {
+    const id = typeof raw?.id === 'string' ? raw.id : '';
+    const title = typeof raw?.title === 'string' ? raw.title : '';
+    if (!id || !title) return;
+
+    const salary = raw?.salary ?? raw?.salaryRange ?? raw?.salary_range ?? null;
+    const applyUrl = raw?.applyUrl ?? raw?.apply_url ?? null;
+
+    jobs.push({
+      id,
+      title,
+      company: typeof raw?.company === 'string' ? raw.company : '',
+      companyLogo: typeof (raw?.companyLogo ?? raw?.company_logo) === 'string'
+        ? raw.companyLogo ?? raw.company_logo
+        : null,
+      location: typeof raw?.location === 'string' ? raw.location : '',
+      type: typeof raw?.type === 'string' ? raw.type : '',
+      salary: typeof salary === 'string' && salary.trim() ? salary : null,
+      description: typeof raw?.description === 'string' ? raw.description : '',
+      applyUrl: typeof applyUrl === 'string' && applyUrl.trim() ? applyUrl : null,
+      skills: toStringArray(raw?.skills),
+      matchScore: toScore(raw?.matchScore ?? raw?.fitScore ?? raw?.fit_score),
+      skillsMatched: toStringArray(raw?.skillsMatched ?? raw?.matchedSkills),
+      skillsToImprove: toStringArray(raw?.skillsToImprove ?? raw?.missingSkills),
+    });
+  });
+
+  return jobs;
+}
+
+function normalizeSkills(value: unknown): ProfileSkill[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((raw: any, index: number): ProfileSkill => ({
+      id: typeof raw?.id === 'string' ? raw.id : `skill-${index}`,
+      name: typeof raw?.name === 'string' ? raw.name : '',
+      category: typeof raw?.category === 'string' ? raw.category : null,
+      proficiency: clampPercent(raw?.proficiency),
+      level: typeof raw?.level === 'string' ? raw.level : null,
+      verified: Boolean(raw?.verified_via_assessment ?? raw?.verified),
+    }))
+    .filter((skill) => skill.name.length > 0);
+}
+
+function companyInitials(company: string): string {
+  const parts = company.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '—';
+  const first = parts[0]?.[0] ?? '';
+  const second = parts.length > 1 ? parts[1]?.[0] ?? '' : '';
+  return `${first}${second}`.toUpperCase() || '—';
+}
+
+const InlineError: React.FC<{
+  title: string;
+  message: string;
+  onRetry?: () => void;
+  onDismiss: () => void;
+}> = ({ title, message, onRetry, onDismiss }) => (
+  <div role="alert" className="rounded-md border border-danger/20 bg-danger-soft px-3 py-2.5">
+    <div className="flex items-start gap-2">
+      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" strokeWidth={1.75} />
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-semibold text-danger">{title}</p>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-danger/80">{message}</p>
+        <div className="mt-1.5 flex items-center gap-3">
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="text-[11px] font-semibold text-danger underline-offset-2 hover:underline"
+            >
+              Retry
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onDismiss}
+            className="text-[11px] font-medium text-danger/70 hover:text-danger"
+          >
+            Dismiss
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="-mr-1 -mt-1 shrink-0 rounded p-1 text-danger/60 transition-colors hover:bg-danger/10 hover:text-danger"
+        aria-label="Dismiss error"
+      >
+        <X className="h-3 w-3" strokeWidth={2} />
+      </button>
+    </div>
+  </div>
+);
+
+const JobPicker: React.FC<{
+  heading: string;
+  description: string;
+  jobs: CareerJob[];
+  busyId: string | null;
+  actionLabel: string;
+  busyLabel: string;
+  onSelect: (job: CareerJob) => void;
+}> = ({ heading, description, jobs, busyId, actionLabel, busyLabel, onSelect }) => (
+  <section className="surface overflow-hidden lg:col-span-4">
+    <div className="border-b border-line px-4 py-3">
+      <h2 className="text-[13px] font-semibold text-ink">{heading}</h2>
+      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">{description}</p>
+    </div>
+
+    {jobs.length === 0 ? (
+      <div className="px-4 py-6">
+        <p className="text-[12px] text-ink-soft">No roles match this view.</p>
+      </div>
+    ) : (
+      <ul className="max-h-[560px] divide-y divide-line overflow-y-auto">
+        {jobs.map((job) => (
+          <li key={job.id} className="px-4 py-3">
+            <p className="truncate text-[12px] font-semibold text-ink">{job.title}</p>
+            <p className="truncate text-[11px] text-ink-muted">
+              {job.company || 'Company not listed'}
+              {job.location ? ` · ${job.location}` : ''}
+            </p>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              {job.matchScore !== null ? (
+                <span className="mono text-[10px] text-ink-muted">{job.matchScore}% fit</span>
+              ) : (
+                <span className="text-[10px] text-ink-muted">Not scored</span>
+              )}
+              <button
+                type="button"
+                onClick={() => onSelect(job)}
+                disabled={busyId !== null}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 text-[11px] font-semibold text-ink transition-colors hover:bg-well disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {busyId === job.id && (
+                  <RefreshCw className="h-3 w-3 animate-spin" strokeWidth={1.75} />
+                )}
+                {busyId === job.id ? busyLabel : actionLabel}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+);
 
 export const Career: React.FC = () => {
-  const { success, info } = useToast();
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [profile, setProfile] = useState<Profile>(getDynamicFallbackProfile());
+  const [jobs, setJobs] = useState<CareerJob[]>([]);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [roadmap, setRoadmap] = useState<Roadmap | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [metrics, setMetrics] = useState<ProgressMetric>({
-    topicsCompleted: 0,
-    totalTopics: 1,
-    learningHours: 0,
-    projectsCount: 0,
-    activeProjects: 0,
-    currentStreak: 1,
-    roadmapPercentage: 0,
-    skillGrowthPercentage: 0,
-  });
-  const [activeTab, setActiveTab] = useState<'Jobs' | 'Internships' | 'Resume' | 'Interview Prep'>('Jobs');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [analyzingJobId, setAnalyzingJobId] = useState<string | null>(null);
-  const [analysisResult, setAnalysisResult] = useState<any>(null);
-  const [tailoringJobId, setTailoringJobId] = useState<string | null>(null);
-  const [tailorResult, setTailorResult] = useState<any>(null);
-  const [interviewJobId, setInterviewJobId] = useState<string | null>(null);
-  const [interviewPrepResult, setInterviewPrepResult] = useState<any>(null);
-  const [copiedCoverLetter, setCopiedCoverLetter] = useState(false);
-  const [generatingActionPlan, setGeneratingActionPlan] = useState(false);
-  const [actionPlanGenerated, setActionPlanGenerated] = useState(false);
+  const [metrics, setMetrics] = useState<ProgressMetric | null>(null);
+  const [skills, setSkills] = useState<ProfileSkill[]>([]);
 
-  // Paste-JD State
+  const [booting, setBooting] = useState(true);
+  const [jobsBusy, setJobsBusy] = useState(false);
+  const [jobsError, setJobsError] = useState<string | null>(null);
+  const [readinessErrors, setReadinessErrors] = useState<Record<string, string>>({});
+  const [readinessBusy, setReadinessBusy] = useState(false);
+  const [roadmapError, setRoadmapError] = useState<string | null>(null);
+
+  const [activeTab, setActiveTab] = useState<CareerTab>('Jobs');
+  const [query, setQuery] = useState('');
+  const [remoteOnly, setRemoteOnly] = useState(false);
+
+  const [fitBusyId, setFitBusyId] = useState<string | null>(null);
+  const [fitResult, setFitResult] = useState<FitAnalysis | null>(null);
+  const [fitError, setFitError] = useState<OperationError | null>(null);
+
+  const [tailorBusyId, setTailorBusyId] = useState<string | null>(null);
+  const [tailorDoc, setTailorDoc] = useState<GeneratedDocument | null>(null);
+  const [tailorError, setTailorError] = useState<OperationError | null>(null);
+
+  const [interviewBusyId, setInterviewBusyId] = useState<string | null>(null);
+  const [interviewDoc, setInterviewDoc] = useState<GeneratedDocument | null>(null);
+  const [interviewError, setInterviewError] = useState<OperationError | null>(null);
+
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+
   const [isPasteJdOpen, setIsPasteJdOpen] = useState(false);
   const [rawJdText, setRawJdText] = useState('');
   const [jdRoleTitle, setJdRoleTitle] = useState('');
-  const [jdCompany, setJdCompany] = useState('');
   const [parsingJd, setParsingJd] = useState(false);
-  const [parsedJdResult, setParsedJdResult] = useState<any>(null);
+  const [parsedJdResult, setParsedJdResult] = useState<ParsedJd | null>(null);
+  const [jdError, setJdError] = useState<string | null>(null);
 
-  // AI Job Search Agent State
-  const [isRunningAgent, setIsRunningAgent] = useState(false);
-
-  useEffect(() => {
-    api.getJobs().then(setJobs);
-    api.getProfile().then(setProfile);
-    api.getRoadmap().then(setRoadmap);
-    api.getProjects().then(setProjects);
-    api.getProgressMetrics().then(setMetrics);
+  const loadJobs = useCallback(async () => {
+    setJobsBusy(true);
+    setJobsError(null);
+    try {
+      const rows = await api.getJobs();
+      setJobs(normalizeJobs(rows));
+    } catch (err) {
+      setJobsError(errorMessage(err, 'Could not load job matches.'));
+    } finally {
+      setJobsBusy(false);
+    }
   }, []);
 
-  const handleRunJobSearchAgent = async () => {
-    setIsRunningAgent(true);
+  const loadReadiness = useCallback(async () => {
+    setReadinessBusy(true);
+    const results = await Promise.allSettled([
+      api.getProfile(),
+      api.getProgressMetrics(),
+      api.getProjects(),
+      api.getSkills(),
+    ]);
+    const [profileResult, metricsResult, projectsResult, skillsResult] = results;
+    const nextErrors: Record<string, string> = {};
+
+    if (profileResult.status === 'fulfilled') setProfile(profileResult.value);
+    else nextErrors.profile = errorMessage(profileResult.reason, 'Profile unavailable.');
+
+    if (metricsResult.status === 'fulfilled') setMetrics(metricsResult.value);
+    else nextErrors.metrics = errorMessage(metricsResult.reason, 'Progress unavailable.');
+
+    if (projectsResult.status === 'fulfilled') setProjects(projectsResult.value || []);
+    else nextErrors.projects = errorMessage(projectsResult.reason, 'Projects unavailable.');
+
+    if (skillsResult.status === 'fulfilled') setSkills(normalizeSkills(skillsResult.value));
+    else nextErrors.skills = errorMessage(skillsResult.reason, 'Skills unavailable.');
+
+    setReadinessErrors(nextErrors);
+    setReadinessBusy(false);
+  }, []);
+
+  const loadRoadmap = useCallback(async () => {
+    setRoadmapError(null);
     try {
-      const rankedJobs = await api.getJobs();
-      setJobs(rankedJobs);
-      confetti({ particleCount: 50, spread: 70, origin: { y: 0.6 } });
+      setRoadmap(await api.getRoadmap());
+    } catch (err) {
+      setRoadmap(null);
+      setRoadmapError(errorMessage(err, 'Roadmap unavailable.'));
+    }
+  }, []);
+
+  const loadPage = useCallback(async () => {
+    setBooting(true);
+
+    const results = await Promise.allSettled([
+      api.getJobs(),
+      api.getProfile(),
+      api.getRoadmap(),
+      api.getProjects(),
+      api.getProgressMetrics(),
+      api.getSkills(),
+    ]);
+
+    const [jobsResult, profileResult, roadmapResult, projectsResult, metricsResult, skillsResult] = results;
+    const nextReadinessErrors: Record<string, string> = {};
+
+    setJobsError(null);
+    setRoadmapError(null);
+    setReadinessErrors({});
+
+    if (jobsResult.status === 'fulfilled') setJobs(normalizeJobs(jobsResult.value));
+    else setJobsError(errorMessage(jobsResult.reason, 'Could not load job matches.'));
+
+    if (profileResult.status === 'fulfilled') setProfile(profileResult.value);
+    else nextReadinessErrors.profile = errorMessage(profileResult.reason, 'Profile unavailable.');
+
+    if (roadmapResult.status === 'fulfilled') setRoadmap(roadmapResult.value);
+    else setRoadmapError(errorMessage(roadmapResult.reason, 'Roadmap unavailable.'));
+
+    if (projectsResult.status === 'fulfilled') setProjects(projectsResult.value || []);
+    else nextReadinessErrors.projects = errorMessage(projectsResult.reason, 'Projects unavailable.');
+
+    if (metricsResult.status === 'fulfilled') setMetrics(metricsResult.value);
+    else nextReadinessErrors.metrics = errorMessage(metricsResult.reason, 'Progress unavailable.');
+
+    if (skillsResult.status === 'fulfilled') setSkills(normalizeSkills(skillsResult.value));
+    else nextReadinessErrors.skills = errorMessage(skillsResult.reason, 'Skills unavailable.');
+
+    setReadinessErrors(nextReadinessErrors);
+    setBooting(false);
+  }, []);
+
+  useEffect(() => {
+    void loadPage();
+  }, [loadPage]);
+
+  const closeJdModal = useCallback(() => {
+    setIsPasteJdOpen(false);
+    setParsedJdResult(null);
+    setJdError(null);
+    setParsingJd(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isPasteJdOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeJdModal();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isPasteJdOpen, closeJdModal]);
+
+  const isInternship = (job: CareerJob) => /internship/i.test(job.type);
+  const internshipCount = jobs.filter(isInternship).length;
+  const jobsCount = jobs.length - internshipCount;
+  const filteredJobs = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return jobs.filter((job) => {
+      if (activeTab === 'Jobs' && isInternship(job)) return false;
+      if (activeTab === 'Internships' && !isInternship(job)) return false;
+      if (remoteOnly && !/remote/i.test(job.location) && !/remote/i.test(job.type)) return false;
+      if (!needle) return true;
+      return [
+        job.title,
+        job.company,
+        job.location,
+        job.type,
+        ...job.skills,
+        ...job.skillsMatched,
+        ...job.skillsToImprove,
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [jobs, activeTab, remoteOnly, query]);
+
+  const nextTasks = useMemo(() => {
+    const modules = roadmap?.modules ?? [];
+    const tasks: Array<{ id: string; title: string; module: string }> = [];
+    modules.forEach((module) => {
+      (module.tasks ?? []).forEach((task) => {
+        if (!task.completed) {
+          tasks.push({ id: task.id, title: task.title, module: module.title });
+        }
+      });
+    });
+    return tasks.slice(0, 3);
+  }, [roadmap]);
+
+  const handleAnalyzeJob = async (job: CareerJob) => {
+    setFitBusyId(job.id);
+    setFitError(null);
+    setFitResult(null);
+    try {
+      const raw: any = await api.analyzeJobFit(job.id);
+      setFitResult({
+        jobId: job.id,
+        jobTitle: typeof raw?.jobTitle === 'string' ? raw.jobTitle : job.title,
+        company: typeof raw?.company === 'string' ? raw.company : job.company,
+        fitScore: toScore(raw?.fitScore ?? raw?.matchScore),
+        matchedSkills: toStringArray(raw?.matchedSkills ?? job.skillsMatched),
+        missingSkills: toStringArray(raw?.missingSkills ?? job.skillsToImprove),
+        recommendations: toStringArray(raw?.recommendations),
+      });
+    } catch (err) {
+      setFitError({
+        jobId: job.id,
+        message: errorMessage(err, 'The server could not evaluate this role.'),
+      });
     } finally {
-      setIsRunningAgent(false);
+      setFitBusyId(null);
+    }
+  };
+
+  const handleTailorApplication = async (job: CareerJob) => {
+    setTailorBusyId(job.id);
+    setTailorError(null);
+    setTailorDoc(null);
+    setCopyState('idle');
+    try {
+      const raw: any = await api.tailorResume({
+        job_id: job.id,
+        job_description: job.description || undefined,
+      });
+      const content = raw?.tailored_content ?? raw?.tailoredContent;
+      if (typeof content !== 'string' || !content.trim()) {
+        throw new Error('The server returned no draft content.');
+      }
+      setTailorDoc({
+        jobId: job.id,
+        title: job.title,
+        company: job.company,
+        content,
+      });
+    } catch (err) {
+      setTailorError({
+        jobId: job.id,
+        message: errorMessage(err, 'The tailored draft could not be generated.'),
+      });
+    } finally {
+      setTailorBusyId(null);
+    }
+  };
+
+  const handlePrepareInterview = async (job: CareerJob) => {
+    setInterviewBusyId(job.id);
+    setInterviewError(null);
+    setInterviewDoc(null);
+    setCopyState('idle');
+    try {
+      const raw: any = await api.interviewPrep({
+        job_id: job.id,
+        job_title: job.title,
+        topics: job.skills.length > 0 ? job.skills : undefined,
+      });
+      const content = raw?.prep_guide ?? raw?.prepGuide;
+      if (typeof content !== 'string' || !content.trim()) {
+        throw new Error('The server returned no interview guide.');
+      }
+      setInterviewDoc({
+        jobId: job.id,
+        title: job.title,
+        company: job.company,
+        content,
+      });
+    } catch (err) {
+      setInterviewError({
+        jobId: job.id,
+        message: errorMessage(err, 'The interview guide could not be generated.'),
+      });
+    } finally {
+      setInterviewBusyId(null);
+    }
+  };
+
+  const handleCopyDocument = async (content: string) => {
+    if (!navigator.clipboard) {
+      setCopyState('error');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopyState('copied');
+    } catch {
+      setCopyState('error');
     }
   };
 
   const handleParseJd = async () => {
-    if (!rawJdText.trim()) return;
+    if (!rawJdText.trim() || parsingJd) return;
     setParsingJd(true);
+    setJdError(null);
     try {
-      const res = await api.parseJdAndAdapt(rawJdText, jdRoleTitle || undefined, jdCompany || undefined);
-      setParsedJdResult(res);
-      confetti({ particleCount: 50, spread: 70, origin: { y: 0.5 } });
+      const raw: any = await api.parseJD({
+        job_description: rawJdText.trim(),
+        target_role: jdRoleTitle.trim() || undefined,
+      });
+      setParsedJdResult({
+        title: typeof raw?.title === 'string' ? raw.title : '',
+        requiredSkills: toStringArray(raw?.required_skills ?? raw?.requiredSkills),
+        responsibilities: toStringArray(
+          raw?.key_responsibilities ?? raw?.keyResponsibilities
+        ),
+      });
+    } catch (err) {
+      setJdError(errorMessage(err, 'The job description could not be analysed.'));
     } finally {
       setParsingJd(false);
     }
   };
 
-  const handleAnalyzeJob = async (jobId: string) => {
-    setAnalyzingJobId(jobId);
-    try {
-      const result = await api.analyzeJobFit(jobId);
-      setAnalysisResult(result);
-    } finally {
-      setAnalyzingJobId(null);
-    }
-  };
+  if (booting) {
+    return (
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-40" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </div>
+        <Skeleton className="h-[74px]" />
+        <div className="grid gap-5 lg:grid-cols-12">
+          <Skeleton className="h-[420px] lg:col-span-8" />
+          <Skeleton className="h-[360px] lg:col-span-4" />
+        </div>
+      </div>
+    );
+  }
 
-  const handleTailorApplication = async (jobId: string) => {
-    setTailoringJobId(jobId);
-    try {
-      const result = await api.tailorApplication(jobId);
-      setTailorResult(result);
-    } finally {
-      setTailoringJobId(null);
-    }
-  };
-
-  const handlePrepareInterview = async (jobId: string) => {
-    setInterviewJobId(jobId);
-    try {
-      const result = await api.prepareInterview(jobId);
-      setInterviewPrepResult(result);
-    } finally {
-      setInterviewJobId(null);
-    }
-  };
-
-  const handleCopyCoverLetter = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedCoverLetter(true);
-    setTimeout(() => setCopiedCoverLetter(false), 2000);
-  };
-
-  const handleGenerateActionPlan = async () => {
-    setGeneratingActionPlan(true);
-    try {
-      await api.analyzeAgent({
-        goal: profile.goal,
-        skills: profile.skills,
-        timeCommitmentHours: profile.timeCommitmentHours || 2
-      });
-      const updated = await api.getRoadmap();
-      setRoadmap(updated);
-      setActionPlanGenerated(true);
-      confetti({ particleCount: 40, spread: 60, origin: { y: 0.6 } });
-    } catch {
-      setActionPlanGenerated(true);
-    } finally {
-      setGeneratingActionPlan(false);
-    }
-  };
-
-  const filteredJobs = jobs.filter(j => {
-    if (activeTab === 'Internships' && j.type !== 'Internship') return false;
-    if (activeTab === 'Jobs' && j.type === 'Internship') return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return (
-        (j.title || '').toLowerCase().includes(q) ||
-        (j.company || '').toLowerCase().includes(q) ||
-        (j.skillsMatched || []).some(s => s.toLowerCase().includes(q))
-      );
-    }
-    return true;
-  });
+  const isListTab = activeTab === 'Jobs' || activeTab === 'Internships';
+  const countsKnown = !jobsError && !readinessErrors.projects;
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* 1. Header */}
+    <div className="space-y-5">
       <PageHeader
-        title="Career & 5D Job Fit"
-        subtitle="Match with verified job opportunities, calculate gap matrices, and synthesize tailored resumes & cover letters."
-        badge={`${jobs.length} Matching Opportunities`}
-        badgeColor="emerald"
-        icon={Briefcase}
-        breadcrumbs={[
-          { label: 'Proof of Work' },
-          { label: 'Career & 5D Fit' },
-        ]}
+        title="Career"
+        subtitle="Server-matched roles, fit analysis and application drafts built from your profile, roadmap and verified skills."
+        badge={
+          countsKnown
+            ? `${jobs.length} ${jobs.length === 1 ? 'role' : 'roles'} · ${projects.length} ${
+                projects.length === 1 ? 'project' : 'projects'
+              }`
+            : undefined
+        }
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setIsPasteJdOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition cursor-pointer shadow-2xs btn-tactile"
-            >
-              <FileText className="w-3.5 h-3.5 text-indigo-600" />
-              <span>Paste JD</span>
-            </button>
-
-            {(['Jobs', 'Internships', 'Resume', 'Interview Prep'] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer btn-tactile ${
-                  activeTab === tab
-                    ? 'bg-indigo-600 text-white shadow-xs font-bold'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsPasteJdOpen(true)}
+            className="btn-secondary"
+          >
+            <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+            Paste job description
+          </button>
         }
       />
 
-      {/* Paste-JD Modal (Blueprint §47) */}
-      {isPasteJdOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-                  <Cpu className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Paste Job Description → Adaptive Roadmap</h3>
-                  <p className="text-xs text-slate-500">Extracts required skills, evaluates 5D fit, and injects a custom sprint into your roadmap.</p>
-                </div>
-              </div>
-              <button 
-                onClick={() => { setIsPasteJdOpen(false); setParsedJdResult(null); }}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      <section className="surface overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-line bg-well text-accent">
+              <Target className="h-4 w-4" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[12px] font-semibold text-ink">Job match agent</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">
+                Match scores are computed by the server against your verified skills.
+                Refresh to re-score the current listings.
+              </p>
             </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadJobs()}
+            disabled={jobsBusy}
+            className="btn-primary shrink-0"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${jobsBusy ? 'animate-spin' : ''}`}
+              strokeWidth={1.75}
+            />
+            {jobsBusy ? 'Refreshing…' : 'Refresh matches'}
+          </button>
+        </div>
 
-            {!parsedJdResult ? (
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">Target Role (optional)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. AI Platform Engineer"
-                      value={jdRoleTitle}
-                      onChange={(e) => setJdRoleTitle(e.target.value)}
-                      className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">Company (optional)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Scale AI / OpenAI"
-                      value={jdCompany}
-                      onChange={(e) => setJdCompany(e.target.value)}
-                      className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-400"
-                    />
-                  </div>
-                </div>
+        <div
+          role="group"
+          aria-label="Career workspace"
+          className="flex items-center gap-1 overflow-x-auto border-b border-line px-2"
+        >
+          {TABS.map((tab) => {
+            const active = activeTab === tab;
+            const count = tab === 'Jobs' ? jobsCount : tab === 'Internships' ? internshipCount : null;
+            return (
+              <button
+                key={tab}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setActiveTab(tab)}
+                className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-[12px] font-semibold transition-colors ${
+                  active
+                    ? 'border-accent text-accent'
+                    : 'border-transparent text-ink-muted hover:text-ink'
+                }`}
+              >
+                {tab}
+                {count !== null && (
+                  <span className="mono ml-1.5 text-[10px] font-medium text-ink-muted">
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Raw Job Description Text *</label>
-                  <textarea
-                    rows={6}
-                    placeholder="Paste the full job posting, requirements, or responsibilities here..."
-                    value={rawJdText}
-                    onChange={(e) => setRawJdText(e.target.value)}
-                    className="w-full text-xs p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-400 font-mono text-[11px]"
-                  />
-                </div>
+        <div className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted"
+              strokeWidth={1.75}
+            />
+            <input
+              id="career-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search role, company, location or skill"
+              aria-label="Search roles"
+              className="field-input"
+              style={{ paddingLeft: 34 }}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRemoteOnly((value) => !value)}
+              aria-pressed={remoteOnly}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-[12px] font-medium transition-colors ${
+                remoteOnly
+                  ? 'border-accent/40 bg-accent-soft text-accent-ink'
+                  : 'border-line bg-surface text-ink-soft hover:bg-well'
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Remote only
+            </button>
+            <span className="mono shrink-0 text-[11px] text-ink-muted">
+              {filteredJobs.length} shown
+            </span>
+          </div>
+        </div>
+      </section>
 
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    onClick={() => setIsPasteJdOpen(false)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleParseJd}
-                    disabled={parsingJd}
-                    className="flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition shadow-xs disabled:opacity-50 cursor-pointer"
-                  >
-                    <Cpu className="w-4 h-4" />
-                    <span>{parsingJd ? 'Extracting Skills & Adapting...' : 'Analyze Fit & Adapt Roadmap'}</span>
-                  </button>
-                </div>
+      <div className="grid items-start gap-5 lg:grid-cols-12">
+        <div
+          className={`space-y-4 ${isListTab ? 'lg:col-span-8' : 'lg:col-span-12'}`}
+        >
+          {isListTab && (
+            <>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[13px] font-semibold text-ink">
+                  {activeTab === 'Jobs' ? 'Open roles' : 'Internships'}
+                </h2>
+                <Link
+                  to="/roadmap"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:text-accent-hover"
+                >
+                  Review roadmap
+                  <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
+                </Link>
               </div>
-            ) : (
-              <div className="space-y-4 animate-in fade-in">
-                <div className="p-4 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex items-center justify-between">
-                  <div>
-                    <span className="text-[11px] font-bold text-indigo-600 block uppercase">Target Position</span>
-                    <h4 className="text-base font-extrabold text-indigo-950">
-                      {parsedJdResult.inferredTitle} @ {parsedJdResult.inferredCompany}
-                    </h4>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-2xl font-black text-indigo-600">{parsedJdResult.matchScore}%</span>
-                    <span className="text-xs font-bold text-slate-500 block">5D Fit Match</span>
-                  </div>
-                </div>
 
-                {/* Extracted Skills & Gaps */}
-                <div className="space-y-2 text-xs">
-                  <div>
-                    <span className="font-bold text-emerald-800 flex items-center gap-1 mb-1">
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      Verified Matched Skills:
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {parsedJdResult.matchedSkills?.map((s: string) => (
-                        <span key={s} className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
-                          {s}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
+              {jobsError ? (
+                <ErrorState
+                  title="Job matches unavailable"
+                  message={jobsError}
+                  onRetry={loadJobs}
+                />
+              ) : jobs.length === 0 ? (
+                <EmptyState
+                  title="No job matches yet"
+                  description="Roles appear here once the server has listings to score against your verified skills."
+                  figure="basket"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => void loadJobs()}
+                      disabled={jobsBusy}
+                      className="btn-secondary"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${jobsBusy ? 'animate-spin' : ''}`}
+                        strokeWidth={1.75}
+                      />
+                      Refresh matches
+                    </button>
+                  }
+                />
+              ) : filteredJobs.length === 0 ? (
+                <EmptyState
+                  title="No roles match this view"
+                  description="Clear the search or the remote filter to see the full list again."
+                  figure="query"
+                  compact
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery('');
+                        setRemoteOnly(false);
+                      }}
+                      className="btn-secondary"
+                    >
+                      Clear filters
+                    </button>
+                  }
+                />
+              ) : (
+                <ul className="space-y-4">
+                  {filteredJobs.map((job) => (
+                    <li key={job.id}>
+                      <article className="surface overflow-hidden">
+                        <div className="p-5">
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="flex min-w-0 items-start gap-3">
+                              <span
+                                className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-line bg-well text-[12px] font-semibold text-ink-soft"
+                                aria-hidden="true"
+                              >
+                                {companyInitials(job.company)}
+                              </span>
+                              <div className="min-w-0">
+                                <h3 className="text-[15px] font-semibold leading-snug text-ink">
+                                  {job.title}
+                                </h3>
+                                <p className="mt-0.5 text-[12px] font-medium text-ink-soft">
+                                  {job.company || 'Company not listed'}
+                                </p>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
+                                  {job.location && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <MapPin className="h-3 w-3" strokeWidth={1.75} />
+                                      {job.location}
+                                    </span>
+                                  )}
+                                  {job.type && <span>{job.type}</span>}
+                                  {job.salary && <span className="mono">{job.salary}</span>}
+                                </div>
+                              </div>
+                            </div>
 
-                  <div>
-                    <span className="font-bold text-amber-800 flex items-center gap-1 mb-1">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                      Missing Skill Gaps to Close:
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {parsedJdResult.missingSkills?.map((s: string) => (
-                        <span key={s} className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-medium">
-                          {s}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
+                            {job.matchScore !== null ? (
+                              <span
+                                className="badge badge-accent shrink-0"
+                                aria-label={`Match score ${job.matchScore} percent`}
+                              >
+                                <span className="mono">{job.matchScore}%</span>
+                                fit
+                              </span>
+                            ) : (
+                              <span className="badge shrink-0">Not scored</span>
+                            )}
+                          </div>
 
-                {/* Injected Roadmap Sprint Notification */}
-                {parsedJdResult.roadmapAdapted && (
-                  <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1.5">
-                    <div className="flex items-center gap-1.5 font-bold text-emerald-950">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <span>Adaptive Roadmap Sprint Injected!</span>
-                    </div>
-                    <p className="text-[11px] text-emerald-800">
-                      A dedicated sprint with targeted learning and portfolio project tasks for <strong>{parsedJdResult.missingSkills?.join(', ')}</strong> has been appended directly to your Roadmap!
+                          {job.description && (
+                            <p className="mt-3 line-clamp-3 text-[12px] leading-relaxed text-ink-soft">
+                              {job.description}
+                            </p>
+                          )}
+
+                          {(job.skillsMatched.length > 0 || job.skillsToImprove.length > 0) && (
+                            <div className="mt-3 space-y-2 border-t border-line pt-3">
+                              {job.skillsMatched.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-medium text-ink-muted">
+                                    Matched
+                                  </span>
+                                  {job.skillsMatched.slice(0, 6).map((skill) => (
+                                    <span key={skill} className="badge badge-success">
+                                      {skill}
+                                    </span>
+                                  ))}
+                                  {job.skillsMatched.length > 6 && (
+                                    <span className="text-[10px] text-ink-muted">
+                                      +{job.skillsMatched.length - 6}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              {job.skillsToImprove.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-medium text-ink-muted">Gaps</span>
+                                  {job.skillsToImprove.slice(0, 6).map((skill) => (
+                                    <span key={skill} className="badge badge-warning">
+                                      {skill}
+                                    </span>
+                                  ))}
+                                  {job.skillsToImprove.length > 6 && (
+                                    <span className="text-[10px] text-ink-muted">
+                                      +{job.skillsToImprove.length - 6}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3">
+                          <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleAnalyzeJob(job)}
+                              disabled={fitBusyId !== null}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-semibold text-ink-soft transition-colors hover:bg-well hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {fitBusyId === job.id ? (
+                                <RefreshCw className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />
+                              ) : (
+                                <Target className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              )}
+                              {fitBusyId === job.id ? 'Analysing…' : 'Fit analysis'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveTab('Resume');
+                                void handleTailorApplication(job);
+                              }}
+                              disabled={tailorBusyId !== null}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-semibold text-ink-soft transition-colors hover:bg-well hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              Tailor application
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveTab('Interview prep');
+                                void handlePrepareInterview(job);
+                              }}
+                              disabled={interviewBusyId !== null}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-semibold text-ink-soft transition-colors hover:bg-well hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <Briefcase className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              Interview prep
+                            </button>
+                          </div>
+
+                          {job.applyUrl && (
+                            <a
+                              href={job.applyUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`View ${job.title} at ${job.company || 'the company'} (opens in a new tab)`}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-[12px] font-semibold text-ink transition-colors hover:bg-well"
+                            >
+                              View posting
+                              <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                            </a>
+                          )}
+                        </div>
+
+                        {fitResult && fitResult.jobId === job.id && (
+                          <div className="border-t border-line bg-well/40 px-5 py-4">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-[10px] font-medium text-ink-muted">Fit analysis</p>
+                                <p className="mt-0.5 text-[13px] font-semibold text-ink">
+                                  {fitResult.fitScore !== null
+                                    ? `${fitResult.fitScore}% match`
+                                    : 'Score not returned'}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setFitResult(null)}
+                                className="btn-icon -mr-2 -mt-2"
+                                aria-label="Close fit analysis"
+                              >
+                                <X className="h-4 w-4" strokeWidth={1.75} />
+                              </button>
+                            </div>
+
+                            <div className="mt-2 space-y-2">
+                              {fitResult.matchedSkills.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-medium text-ink-muted">
+                                    Matched
+                                  </span>
+                                  {fitResult.matchedSkills.map((skill) => (
+                                    <span key={skill} className="badge badge-success">
+                                      {skill}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {fitResult.missingSkills.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-medium text-ink-muted">Gaps</span>
+                                  {fitResult.missingSkills.map((skill) => (
+                                    <span key={skill} className="badge badge-warning">
+                                      {skill}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {fitResult.recommendations.length > 0 && (
+                              <div className="mt-3 border-t border-line pt-3">
+                                <p className="text-[10px] font-medium text-ink-muted">
+                                  Recommendations
+                                </p>
+                                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] leading-relaxed text-ink-soft">
+                                  {fitResult.recommendations.map((item) => (
+                                    <li key={item}>{item}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {fitError && fitError.jobId === job.id && (
+                          <div className="border-t border-line px-5 py-3">
+                            <InlineError
+                              title="Fit analysis failed"
+                              message={fitError.message}
+                              onRetry={() => void handleAnalyzeJob(job)}
+                              onDismiss={() => setFitError(null)}
+                            />
+                          </div>
+                        )}
+                      </article>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+
+          {!isListTab && jobsError && (
+            <ErrorState
+              title="Job matches unavailable"
+              message={jobsError}
+              onRetry={loadJobs}
+            />
+          )}
+
+          {!isListTab && !jobsError && jobs.length === 0 && (
+            <EmptyState
+              title="No job matches yet"
+              description="Roles appear here once the server has listings to score against your verified skills."
+              figure="basket"
+              action={
+                <button
+                  type="button"
+                  onClick={() => void loadJobs()}
+                  disabled={jobsBusy}
+                  className="btn-secondary"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${jobsBusy ? 'animate-spin' : ''}`}
+                    strokeWidth={1.75}
+                  />
+                  Refresh matches
+                </button>
+              }
+            />
+          )}
+
+          {!isListTab && !jobsError && jobs.length > 0 && activeTab === 'Resume' && (
+            <div className="grid items-start gap-5 lg:grid-cols-12">
+              <JobPicker
+                heading="Application drafts"
+                description="Pick a posting. The draft is generated from its description and your saved profile."
+                jobs={filteredJobs}
+                busyId={tailorBusyId}
+                actionLabel="Draft"
+                busyLabel="Drafting…"
+                onSelect={(job) => void handleTailorApplication(job)}
+              />
+
+              <section className="surface overflow-hidden lg:col-span-8">
+                <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+                  <div className="min-w-0">
+                    <h2 className="text-[13px] font-semibold text-ink">Tailored application</h2>
+                    <p className="mt-0.5 truncate text-[11px] text-ink-muted">
+                      {tailorDoc
+                        ? `${tailorDoc.title} · ${tailorDoc.company || 'Company not listed'}`
+                        : 'Select a role to generate a draft.'}
                     </p>
+                  </div>
+                  {tailorDoc && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyDocument(tailorDoc.content)}
+                        className="btn-secondary"
+                      >
+                        {copyState === 'copied' ? (
+                          <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        )}
+                        {copyState === 'copied' ? 'Copied' : 'Copy'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTailorDoc(null);
+                          setCopyState('idle');
+                        }}
+                        className="btn-icon"
+                        aria-label="Close draft"
+                      >
+                        <X className="h-4 w-4" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-5">
+                  {copyState === 'error' && (
+                    <p role="status" className="mb-3 text-[11px] text-danger">
+                      Clipboard access is unavailable. Select the text to copy it manually.
+                    </p>
+                  )}
+
+                  {tailorError ? (
+                    <InlineError
+                      title="Draft not generated"
+                      message={tailorError.message}
+                      onRetry={() => {
+                        const job = jobs.find((candidate) => candidate.id === tailorError.jobId);
+                        if (job) void handleTailorApplication(job);
+                      }}
+                      onDismiss={() => setTailorError(null)}
+                    />
+                  ) : tailorBusyId ? (
+                    <div className="space-y-2">
+                      <Skeleton className="h-4 w-40" />
+                      <Skeleton className="h-3 w-full" />
+                      <Skeleton className="h-3 w-11/12" />
+                      <Skeleton className="h-3 w-4/5" />
+                      <Skeleton className="mt-4 h-3 w-1/3" />
+                      <Skeleton className="h-3 w-full" />
+                      <Skeleton className="h-3 w-10/12" />
+                    </div>
+                  ) : tailorDoc ? (
+                    <div className="max-h-[560px] overflow-y-auto rounded-md border border-line bg-canvas/60 p-4">
+                      <DocumentBody content={tailorDoc.content} />
+                    </div>
+                  ) : (
+                    <EmptyState
+                      title="No draft selected"
+                      description="Choose a role on the left to generate bullet points and a cover letter from the real job description."
+                      figure="query"
+                      compact
+                    />
+                  )}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {!isListTab && !jobsError && jobs.length > 0 && activeTab === 'Interview prep' && (
+            <div className="grid items-start gap-5 lg:grid-cols-12">
+              <JobPicker
+                heading="Interview guides"
+                description="Pick a posting. The guide is generated for that role and its listed skills."
+                jobs={filteredJobs}
+                busyId={interviewBusyId}
+                actionLabel="Prepare"
+                busyLabel="Preparing…"
+                onSelect={(job) => void handlePrepareInterview(job)}
+              />
+
+              <section className="surface overflow-hidden lg:col-span-8">
+                <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+                  <div className="min-w-0">
+                    <h2 className="text-[13px] font-semibold text-ink">Interview guide</h2>
+                    <p className="mt-0.5 truncate text-[11px] text-ink-muted">
+                      {interviewDoc
+                        ? `${interviewDoc.title} · ${interviewDoc.company || 'Company not listed'}`
+                        : 'Select a role to generate questions and rubrics.'}
+                    </p>
+                  </div>
+                  {interviewDoc && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyDocument(interviewDoc.content)}
+                        className="btn-secondary"
+                      >
+                        {copyState === 'copied' ? (
+                          <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        )}
+                        {copyState === 'copied' ? 'Copied' : 'Copy'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInterviewDoc(null);
+                          setCopyState('idle');
+                        }}
+                        className="btn-icon"
+                        aria-label="Close interview guide"
+                      >
+                        <X className="h-4 w-4" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-5">
+                  {copyState === 'error' && (
+                    <p role="status" className="mb-3 text-[11px] text-danger">
+                      Clipboard access is unavailable. Select the text to copy it manually.
+                    </p>
+                  )}
+
+                  {interviewError ? (
+                    <InlineError
+                      title="Guide not generated"
+                      message={interviewError.message}
+                      onRetry={() => {
+                        const job = jobs.find((candidate) => candidate.id === interviewError.jobId);
+                        if (job) void handlePrepareInterview(job);
+                      }}
+                      onDismiss={() => setInterviewError(null)}
+                    />
+                  ) : interviewBusyId ? (
+                    <div className="space-y-2">
+                      <Skeleton className="h-4 w-44" />
+                      <Skeleton className="h-3 w-full" />
+                      <Skeleton className="h-3 w-11/12" />
+                      <Skeleton className="h-3 w-4/5" />
+                      <Skeleton className="mt-4 h-3 w-1/3" />
+                      <Skeleton className="h-3 w-full" />
+                      <Skeleton className="h-3 w-10/12" />
+                    </div>
+                  ) : interviewDoc ? (
+                    <div className="max-h-[560px] overflow-y-auto rounded-md border border-line bg-canvas/60 p-4">
+                      <DocumentBody content={interviewDoc.content} />
+                    </div>
+                  ) : (
+                    <EmptyState
+                      title="No guide selected"
+                      description="Choose a role on the left to generate technical and behavioural questions with answer strategies."
+                      figure="query"
+                      compact
+                    />
+                  )}
+                </div>
+              </section>
+            </div>
+          )}
+        </div>
+
+        {isListTab && (
+          <aside className="space-y-4 lg:col-span-4">
+            <section className="surface" aria-busy={readinessBusy}>
+              <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+                <h2 className="text-[13px] font-semibold text-ink">Career readiness</h2>
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
+                  {readinessBusy && (
+                    <RefreshCw className="h-3 w-3 animate-spin" strokeWidth={1.75} />
+                  )}
+                  {readinessBusy
+                    ? 'Refreshing…'
+                    : readinessErrors.skills
+                      ? '—'
+                      : `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`}
+                </span>
+              </div>
+
+              <div className="space-y-4 p-4">
+                {readinessErrors.profile ? (
+                  <ErrorState
+                    title="Profile unavailable"
+                    message={readinessErrors.profile}
+                    onRetry={loadReadiness}
+                    compact
+                  />
+                ) : (
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-[11px] text-ink-muted">Target role</span>
+                    <span className="text-right text-[12px] font-semibold text-ink">
+                      {profile?.goal || profile?.targetRole || '—'}
+                    </span>
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                  <button
-                    onClick={() => { setIsPasteJdOpen(false); setParsedJdResult(null); }}
-                    className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition"
-                  >
-                    View in Roadmap
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* AI Job Search Agent Bar */}
-      <div className="p-4 rounded-2xl bg-slate-900 text-white border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 font-mono text-xs shadow-md">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0 ring-1 ring-slate-700">
-            <BrainCircuit className="w-5 h-5 text-indigo-200" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-white tracking-tight">AI Job Search Agent</h3>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
-                ● 5D Fit Engine Active
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-              Continuously measures real tech job requirements against verified student skills and roadmap progress.
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleRunJobSearchAgent}
-          disabled={isRunningAgent}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition active:translate-y-[1px] disabled:opacity-50 shrink-0 cursor-pointer shadow-xs"
-        >
-          {isRunningAgent ? (
-            <>
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              <span>Scanning & Re-Ranking...</span>
-            </>
-          ) : (
-            <>
-              <Target className="w-3.5 h-3.5 text-indigo-300" />
-              <span>Run Job Match Agent</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* 2. Search & Filters Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-2xs">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by role, company, or target skill..."
-            className="w-full text-xs pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-400 focus:bg-white"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 outline-none">
-            <option>All Locations</option>
-            <option>Remote</option>
-            <option>San Francisco</option>
-            <option>New York</option>
-          </select>
-          <select className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 outline-none">
-            <option>Experience: Any</option>
-            <option>Entry Level (0-2y)</option>
-            <option>Mid Level (2-5y)</option>
-          </select>
-          <select className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 outline-none">
-            <option>Salary: Any</option>
-            <option>$100k+</option>
-            <option>$120k+</option>
-          </select>
-        </div>
-      </div>
-
-      {/* 3. Main Content: 2 Columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Job Cards */}
-        <div className="lg:col-span-8 space-y-4">
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Target className="w-4 h-4 text-indigo-600" />
-              Recommended for You
-            </h2>
-            <span className="text-xs text-slate-500 font-medium">
-              Ranked by your profile skills & completed projects
-            </span>
-          </div>
-
-          <div className="space-y-4">
-            {filteredJobs.length === 0 && (
-              <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center space-y-3">
-                <Briefcase className="w-8 h-8 text-indigo-500 mx-auto animate-pulse" />
-                <h3 className="text-sm font-bold text-slate-800">Evaluating Job Opportunities...</h3>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  Calculating 5D fit scores for your {profile.goal} background and verified skills.
-                </p>
-              </div>
-            )}
-            {filteredJobs.map((job) => (
-              <SpotlightCard
-                key={job.id}
-                spotlightColor="rgba(99, 102, 241, 0.14)"
-                className="p-5 space-y-4"
-              >
-                {/* Job Header */}
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="flex items-start gap-3.5">
-                    <img
-                      src={job.companyLogo}
-                      alt={job.company}
-                      className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-100 shadow-2xs"
-                    />
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm sm:text-base font-bold text-slate-900">{job.title}</h3>
-                        {job.isTopMatch && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/80">
-                            <ShieldCheck className="w-2.5 h-2.5 text-emerald-600" />
-                            Top Match
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs font-semibold text-slate-600 mt-0.5">{job.company}</p>
-                      
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 mt-1.5">
-                        <span className="flex items-center gap-1"><MapPin className="w-3 h-3" /> {job.location}</span>
-                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {job.type}</span>
-                        <span className="flex items-center gap-1"><DollarSign className="w-3 h-3" /> {job.salary}</span>
-                      </div>
+                {readinessErrors.metrics ? (
+                  <ErrorState
+                    title="Roadmap progress unavailable"
+                    message={readinessErrors.metrics}
+                    onRetry={loadReadiness}
+                    compact
+                  />
+                ) : (
+                  <div>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[11px] text-ink-muted">Roadmap complete</span>
+                      <span className="mono text-[13px] font-semibold text-ink">
+                        {metrics ? `${Math.round(metrics.roadmapPercentage)}%` : '—'}
+                      </span>
                     </div>
-                  </div>
-
-                  {/* Match Score Gauge */}
-                  <div className="text-left sm:text-right shrink-0 bg-slate-50 sm:bg-transparent p-2.5 sm:p-0 rounded-xl">
-                    <div className="flex items-center sm:justify-end gap-1.5">
-                      <CountUp to={job.matchScore} suffix="%" className="text-lg font-black text-indigo-600" />
-                      <span className="text-xs font-semibold text-slate-500">Fit</span>
-                    </div>
-                    <div className="w-24 bg-slate-100 rounded-full h-1.5 mt-1 overflow-hidden">
+                    <div className="progress-track mt-1.5">
                       <div
-                        className="bg-indigo-600 h-1.5 rounded-full"
-                        style={{ width: `${job.matchScore}%` }}
+                        className="progress-fill"
+                        style={{
+                          width: `${clampPercent(metrics?.roadmapPercentage)}%`,
+                        }}
                       />
                     </div>
                   </div>
-                </div>
-
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {job.description}
-                </p>
-
-                {/* Skills Matched & Skills to Improve */}
-                <div className="space-y-2 pt-2 border-t border-slate-100 text-xs">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-bold text-emerald-700 mr-1 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Skills Matched:
-                    </span>
-                    {(job.skillsMatched || []).map((sm) => (
-                      <span key={sm} className="text-[10px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-medium border border-emerald-100">
-                        {sm}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-bold text-amber-700 mr-1 flex items-center gap-1">
-                      <AlertCircle className="w-3 h-3 text-amber-500" /> Skills to Improve:
-                    </span>
-                    {(job.skillsToImprove || []).map((si) => (
-                      <span key={si} className="text-[10px] px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-medium border border-amber-100">
-                        {si}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Action Buttons */}
-                <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleAnalyzeJob(job.id)}
-                      className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-50/70 hover:bg-indigo-50 rounded-xl transition"
-                    >
-                      <BrainCircuit className="w-3.5 h-3.5" />
-                      <span>{analyzingJobId === job.id ? 'Evaluating 5D Fit...' : '5D Fit Analysis'}</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleTailorApplication(job.id)}
-                      className="text-xs font-semibold text-purple-700 hover:text-purple-800 flex items-center gap-1.5 px-2.5 py-1.5 bg-purple-50/70 hover:bg-purple-50 rounded-xl transition"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>{tailoringJobId === job.id ? 'Tailoring CV...' : 'Tailor Application'}</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handlePrepareInterview(job.id)}
-                      className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition"
-                    >
-                      <span>{interviewJobId === job.id ? 'Generating...' : 'Prepare Interview'}</span>
-                    </button>
-                    <a
-                      href={job.applyUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition"
-                    >
-                      <span>View Job</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-                </div>
-
-                {/* 5D Fit Analysis Result Drawer */}
-                {analysisResult && analysisResult.jobId === job.id && (
-                  <div className="mt-3 p-4 rounded-xl bg-indigo-50/90 border border-indigo-200 text-xs space-y-3 animate-in fade-in">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Target className="w-4 h-4 text-indigo-600" />
-                        <span className="font-bold text-indigo-950 text-sm">
-                          5-Dimensional Fit Evaluation ({analysisResult.matchScore || analysisResult.overallScore}%)
-                        </span>
-                        {analysisResult.verdictBadge && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
-                            {analysisResult.verdictBadge}
-                          </span>
-                        )}
-                      </div>
-                      <button onClick={() => setAnalysisResult(null)} className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {/* 5D Dimension Grid */}
-                    {analysisResult.scores && (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                        <div className="p-2 rounded-lg bg-white/80 border border-indigo-100">
-                          <span className="text-[10px] text-slate-500 block">Technical (30%)</span>
-                          <span className="text-sm font-black text-indigo-600">{analysisResult.scores.technical}%</span>
-                        </div>
-                        <div className="p-2 rounded-lg bg-white/80 border border-indigo-100">
-                          <span className="text-[10px] text-slate-500 block">Projects (25%)</span>
-                          <span className="text-sm font-black text-indigo-600">{analysisResult.scores.experience}%</span>
-                        </div>
-                        <div className="p-2 rounded-lg bg-white/80 border border-indigo-100">
-                          <span className="text-[10px] text-slate-500 block">Career Goal (30%)</span>
-                          <span className="text-sm font-black text-indigo-600">{analysisResult.scores.careerAlignment}%</span>
-                        </div>
-                        <div className="p-2 rounded-lg bg-white/80 border border-indigo-100">
-                          <span className="text-[10px] text-slate-500 block">Culture (15%)</span>
-                          <span className="text-sm font-black text-indigo-600">{analysisResult.scores.behavioral}%</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Location Gate & Project Evidence */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
-                      {analysisResult.locationGate && (
-                        <span className={`px-2 py-0.5 rounded-md font-semibold ${
-                          analysisResult.locationGate === 'PASS' 
-                            ? 'bg-emerald-100 text-emerald-800' 
-                            : 'bg-amber-100 text-amber-800'
-                        }`}>
-                          Location Gate: {analysisResult.locationGate} ({analysisResult.locationNote || 'Eligible'})
-                        </span>
-                      )}
-                      {analysisResult.projectsAsEvidence && analysisResult.projectsAsEvidence.length > 0 && (
-                        <span className="text-slate-600">
-                          <strong>Verified Evidence:</strong> {analysisResult.projectsAsEvidence.join(', ')}
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="text-indigo-900 leading-relaxed pt-1 border-t border-indigo-200/60">
-                      {analysisResult.recommendation}
-                    </p>
-                  </div>
                 )}
 
-                {/* Tailored Application Kit Drawer (/apply) */}
-                {tailorResult && tailorResult.jobId === job.id && (
-                  <div className="mt-3 p-4 rounded-xl bg-purple-50/90 border border-purple-200 text-xs space-y-3 animate-in fade-in">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <FileText className="w-4 h-4 text-purple-600" />
-                        <span className="font-bold text-purple-950 text-sm">
-                          Tailored Application Kit ({tailorResult.company})
-                        </span>
-                        {tailorResult.atsAnalysis && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
-                            ATS Score: {tailorResult.atsAnalysis.atsReadinessScore}%
-                          </span>
-                        )}
-                      </div>
-                      <button onClick={() => setTailorResult(null)} className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {/* Tailored CV Bullets */}
-                    {tailorResult.tailoredCvBullets && (
-                      <div className="space-y-1.5 bg-white/80 p-3 rounded-lg border border-purple-100">
-                        <span className="text-[11px] font-bold text-purple-950 block">Tailored CV Experience Bullets:</span>
-                        {tailorResult.tailoredCvBullets.map((bullet: string, idx: number) => (
-                          <p key={idx} className="text-slate-700 leading-relaxed font-mono text-[11px]">{bullet}</p>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Cover Pitch with Copy */}
-                    {tailorResult.tailoredCoverLetter && (
-                      <div className="space-y-1.5 bg-white/80 p-3 rounded-lg border border-purple-100">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-purple-950">Tailored Cover Pitch:</span>
-                          <button
-                            onClick={() => handleCopyCoverLetter(tailorResult.tailoredCoverLetter)}
-                            className="flex items-center gap-1 text-[10px] font-semibold text-purple-700 hover:text-purple-900 bg-purple-100/70 px-2 py-0.5 rounded-md"
-                          >
-                            {copiedCoverLetter ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                            <span>{copiedCoverLetter ? 'Copied!' : 'Copy Letter'}</span>
-                          </button>
-                        </div>
-                        <p className="text-slate-700 whitespace-pre-line leading-relaxed text-[11px] max-h-36 overflow-y-auto">
-                          {tailorResult.tailoredCoverLetter}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Interview Preparation Drawer (/interview) */}
-                {interviewPrepResult && interviewPrepResult.jobId === job.id && (
-                  <div className="mt-3 p-4 rounded-xl bg-amber-50/90 border border-amber-200 text-xs space-y-3 animate-in fade-in">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <BrainCircuit className="w-4 h-4 text-amber-600" />
-                        <span className="font-bold text-amber-950 text-sm">
-                          Interview Preparation ({interviewPrepResult.company})
-                        </span>
-                      </div>
-                      <button onClick={() => setInterviewPrepResult(null)} className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {/* Technical Deep Dives */}
-                    {interviewPrepResult.technicalDeepDives && (
-                      <div className="space-y-2">
-                        <span className="text-[11px] font-bold text-amber-950 block">Technical Deep Dives & Strategies:</span>
-                        {interviewPrepResult.technicalDeepDives.map((t: any, idx: number) => (
-                          <div key={idx} className="p-2.5 rounded-lg bg-white/80 border border-amber-100 space-y-1">
-                            <p className="font-bold text-slate-900">{t.topic}: {t.question}</p>
-                            <p className="text-slate-600 text-[11px] leading-relaxed">
-                              <strong className="text-amber-800">Strategy:</strong> {t.sampleAnswerStrategy}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* STAR Behavioral Questions */}
-                    {interviewPrepResult.behavioralStarQuestions && (
-                      <div className="space-y-2">
-                        <span className="text-[11px] font-bold text-amber-950 block">STAR Behavioral Outline:</span>
-                        {interviewPrepResult.behavioralStarQuestions.map((b: any, idx: number) => (
-                          <div key={idx} className="p-2.5 rounded-lg bg-white/80 border border-amber-100 space-y-1">
-                            <p className="font-bold text-slate-900">{b.question}</p>
-                            <p className="text-slate-600 text-[11px] leading-relaxed">
-                              <strong className="text-amber-800">Your Project Story:</strong> {b.recommendedStory}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Smart Questions for the Candidate to Ask */}
-                    {interviewPrepResult.smartQuestionsToAsk && (
-                      <div className="p-2.5 rounded-lg bg-white/80 border border-amber-100 space-y-1">
-                        <span className="text-[11px] font-bold text-amber-950 block">Smart Questions to Ask Interviewer:</span>
-                        <ul className="list-disc list-inside text-slate-700 text-[11px] space-y-0.5">
-                          {interviewPrepResult.smartQuestionsToAsk.map((q: string, idx: number) => (
-                            <li key={idx}>{q}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </SpotlightCard>
-            ))}
-          </div>
-        </div>
-
-        {/* Right Column: Career Readiness Sidebar */}
-        <div className="lg:col-span-4 space-y-4">
-          {/* Career Readiness Overview */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
-            <div className="flex items-center gap-2">
-              <Target className="w-4 h-4 text-purple-600" />
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Career Readiness</h3>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <div className="flex justify-between font-semibold text-slate-700 mb-1">
-                  <span>Target Role:</span>
-                  <span className="text-indigo-600 font-bold">{profile.goal}</span>
-                </div>
-                <div className="flex justify-between text-slate-500 mb-1">
-                  <span>Roadmap Completion:</span>
-                  <span className="font-bold text-slate-800">{metrics.roadmapPercentage}%</span>
-                </div>
-                <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                  <div className="bg-indigo-600 h-1.5 rounded-full" style={{ width: `${metrics.roadmapPercentage}%` }} />
-                </div>
-              </div>
-
-              {/* Skill Coverage Breakdown */}
-              <div className="pt-2 border-t border-slate-100 space-y-2">
-                <span className="text-[11px] font-bold text-slate-700 block">Skill Coverage:</span>
-                <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
-                  <div className="p-2 rounded-xl bg-emerald-50 text-emerald-800">
-                    <span className="font-bold block text-sm">{profile.skills.length}</span>
-                    <span>Strong</span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-indigo-50 text-indigo-800">
-                    <span className="font-bold block text-sm">{Math.max(2, Math.round(profile.skills.length * 0.4))}</span>
-                    <span>Moderate</span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-amber-50 text-amber-800">
-                    <span className="font-bold block text-sm">{Math.max(1, 5 - Math.round(metrics.roadmapPercentage / 25))}</span>
-                    <span>Missing</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Portfolio & Resume Readiness checks */}
-              <div className="pt-2 border-t border-slate-100 space-y-2">
-                <div className="flex items-center justify-between text-slate-700">
-                  <span className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-600" /> Portfolio Projects:</span>
-                  <span className="font-bold">{projects.length} projects</span>
-                </div>
-                <div className="flex items-center justify-between text-slate-700">
-                  <span className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-600" /> Resume Readiness:</span>
-                  <span className="font-bold text-emerald-600">{Math.min(96, Math.max(55, 60 + Math.round(metrics.roadmapPercentage * 0.35)))}%</span>
-                </div>
-                <div className="flex items-center justify-between text-slate-700">
-                  <span className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-600" /> Interview Prep:</span>
-                  <span className="font-bold text-indigo-600">{Math.min(10, Math.max(1, Math.round(metrics.roadmapPercentage / 20) + 1))} Topics</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* What to improve next? */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">What to improve next?</h3>
-            <ol className="space-y-2 text-xs text-slate-700">
-              {(roadmap?.modules?.flatMap(m => m.tasks).filter(t => !t.completed).slice(0, 3) || []).map((t, idx) => (
-                <li key={t.id} className="flex items-start gap-2 p-2 rounded-xl bg-slate-50">
-                  <span className="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center justify-center shrink-0">{idx + 1}</span>
+                <dl className="grid grid-cols-3 gap-2 border-t border-line pt-3 text-center">
                   <div>
-                    <p className="font-bold text-slate-900">{t.title}</p>
-                    <p className="text-[11px] text-slate-500">Key milestone requirement for {profile.goal} readiness.</p>
+                    <dt className="text-[10px] text-ink-muted">Skills</dt>
+                    <dd className="mono mt-0.5 text-[15px] font-semibold text-ink">
+                      {readinessErrors.skills ? '—' : skills.length}
+                    </dd>
                   </div>
-                </li>
-              ))}
-              {(!roadmap?.modules || roadmap.modules.flatMap(m => m.tasks).filter(t => !t.completed).length === 0) && (
-                <li className="p-3 text-center text-xs text-emerald-600 bg-emerald-50 rounded-xl">
-                  All active milestone tasks completed! Ready for interview applications.
-                </li>
-              )}
-            </ol>
+                  <div>
+                    <dt className="text-[10px] text-ink-muted">Projects</dt>
+                    <dd className="mono mt-0.5 text-[15px] font-semibold text-ink">
+                      {readinessErrors.projects ? '—' : projects.length}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] text-ink-muted">Roles</dt>
+                    <dd className="mono mt-0.5 text-[15px] font-semibold text-ink">
+                      {jobsError ? '—' : jobs.length}
+                    </dd>
+                  </div>
+                </dl>
 
-            <button
-              onClick={handleGenerateActionPlan}
-              disabled={generatingActionPlan}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition shadow-xs disabled:opacity-50 cursor-pointer"
-            >
-              <Cpu className="w-4 h-4" />
-              <span>{generatingActionPlan ? 'Generating Plan...' : 'Generate Personalized Action Plan'}</span>
-            </button>
+                <div className="border-t border-line pt-3">
+                  <p className="text-[11px] font-medium text-ink-muted">Top skills</p>
+                  {readinessErrors.skills ? (
+                    <div className="mt-2">
+                      <ErrorState
+                        title="Skills unavailable"
+                        message={readinessErrors.skills}
+                        onRetry={loadReadiness}
+                        compact
+                      />
+                    </div>
+                  ) : skills.length === 0 ? (
+                    <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
+                      No verified skills on file yet. Add skills or complete an
+                      assessment to populate this panel.
+                    </p>
+                  ) : (
+                    <ul className="mt-2 space-y-2.5">
+                      {skills.slice(0, 4).map((skill) => (
+                        <li key={skill.id}>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[12px] font-medium text-ink">
+                              {skill.name}
+                            </span>
+                            <span className="mono shrink-0 text-[10px] text-ink-muted">
+                              {skill.proficiency}%
+                            </span>
+                          </div>
+                          <div className="progress-track mt-1">
+                            <div
+                              className="progress-fill"
+                              style={{ width: `${skill.proficiency}%` }}
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
 
-            {actionPlanGenerated && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-1.5 animate-in fade-in">
-                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Personalized Sprint Plan generated and added to your Roadmap</span>
+                {readinessErrors.projects && (
+                  <ErrorState
+                    title="Projects unavailable"
+                    message={readinessErrors.projects}
+                    onRetry={loadReadiness}
+                    compact
+                  />
+                )}
               </div>
-            )}
+            </section>
+
+            <section className="surface">
+              <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+                <h2 className="text-[13px] font-semibold text-ink">Next steps</h2>
+                <Link
+                  to="/roadmap"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:text-accent-hover"
+                >
+                  Open roadmap
+                  <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
+                </Link>
+              </div>
+
+              <div className="p-4">
+                {roadmapError ? (
+                  <ErrorState
+                    title="Roadmap unavailable"
+                    message={roadmapError}
+                    onRetry={loadRoadmap}
+                    compact
+                  />
+                ) : nextTasks.length > 0 ? (
+                  <ol className="space-y-3">
+                    {nextTasks.map((task, index) => (
+                      <li key={task.id} className="flex items-start gap-2.5">
+                        <span className="mono mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border border-line bg-well text-[10px] text-ink-soft">
+                          {index + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[12px] font-medium leading-snug text-ink">
+                            {task.title}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-ink-muted">{task.module}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="text-[12px] leading-relaxed text-ink-soft">
+                    {roadmap
+                      ? 'No incomplete tasks on your active roadmap.'
+                      : 'No active roadmap yet. Create one to see the next concrete step.'}
+                  </p>
+                )}
+              </div>
+            </section>
+          </aside>
+        )}
+      </div>
+
+      {isPasteJdOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/35 px-4 py-[6vh] animate-fade-in"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeJdModal();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Analyse a job description"
+            className="w-full max-w-2xl overflow-hidden rounded-lg border border-line bg-surface shadow-[var(--shadow-overlay)] animate-scale-in"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+              <div>
+                <h2 className="text-[16px] font-semibold text-ink">Paste a job description</h2>
+                <p className="mt-0.5 max-w-md text-[12px] leading-relaxed text-ink-soft">
+                  Extracts the role title, required skills and responsibilities. This
+                  does not change your roadmap.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeJdModal}
+                className="btn-icon"
+                aria-label="Close"
+              >
+                <X className="h-[18px] w-[18px]" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              {jdError && (
+                <InlineError
+                  title="Analysis failed"
+                  message={jdError}
+                  onRetry={() => void handleParseJd()}
+                  onDismiss={() => setJdError(null)}
+                />
+              )}
+
+              {!parsedJdResult ? (
+                <>
+                  <div>
+                    <label htmlFor="jd-role" className="field-label">
+                      Target role <span className="font-normal text-ink-muted">(optional)</span>
+                    </label>
+                    <input
+                      id="jd-role"
+                      type="text"
+                      value={jdRoleTitle}
+                      onChange={(event) => setJdRoleTitle(event.target.value)}
+                      placeholder="e.g. AI platform engineer"
+                      className="field-input"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="jd-body" className="field-label">
+                      Job description
+                    </label>
+                    <textarea
+                      id="jd-body"
+                      rows={8}
+                      value={rawJdText}
+                      onChange={(event) => setRawJdText(event.target.value)}
+                      placeholder="Paste the full posting, requirements or responsibilities here."
+                      className="field-textarea resize-y"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+                    <button type="button" onClick={closeJdModal} className="btn-ghost">
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleParseJd()}
+                      disabled={parsingJd || !rawJdText.trim()}
+                      className="btn-primary"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${parsingJd ? 'animate-spin' : ''}`}
+                        strokeWidth={1.75}
+                      />
+                      {parsingJd ? 'Analysing…' : 'Analyse description'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="rounded-md border border-line bg-well/50 px-4 py-3">
+                    <p className="text-[10px] font-medium text-ink-muted">Extracted role</p>
+                    <h3 className="mt-0.5 text-[15px] font-semibold text-ink">
+                      {parsedJdResult.title || 'Job description analysed'}
+                    </h3>
+                  </div>
+
+                  {parsedJdResult.requiredSkills.length > 0 || parsedJdResult.responsibilities.length > 0 ? (
+                    <div className="space-y-4">
+                      {parsedJdResult.requiredSkills.length > 0 && (
+                        <div>
+                          <p className="text-[11px] font-medium text-ink-muted">Required skills</p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {parsedJdResult.requiredSkills.map((skill) => (
+                              <span key={skill} className="badge">
+                                {skill}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {parsedJdResult.responsibilities.length > 0 && (
+                        <div>
+                          <p className="text-[11px] font-medium text-ink-muted">
+                            Key responsibilities
+                          </p>
+                          <ul className="mt-1 list-disc space-y-1 pl-4 text-[12px] leading-relaxed text-ink-soft">
+                            {parsedJdResult.responsibilities.map((item) => (
+                              <li key={item}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[12px] leading-relaxed text-ink-soft">
+                      The server returned no structured requirements for this description.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setParsedJdResult(null);
+                        setJdError(null);
+                      }}
+                      className="btn-secondary"
+                    >
+                      Analyse another
+                    </button>
+                    <button type="button" onClick={closeJdModal} className="btn-primary">
+                      Close
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

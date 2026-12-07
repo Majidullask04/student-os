@@ -141,7 +141,7 @@ async def test_provider_connection(req: TestConnectionRequest):
         base_url=req.base_url,
         model=req.model
     )
-    return {"success": ok, "message": msg}
+    return {"success": ok, "ok": ok, "message": msg}
 
 @router.delete("/{provider_id}")
 async def delete_provider(

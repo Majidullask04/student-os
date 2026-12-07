@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.models.observability import Bookmark
+from app.models.resources import SavedResource
 
 router = APIRouter(prefix="/bookmarks", tags=["bookmarks"])
 
@@ -87,12 +88,26 @@ async def delete_bookmark(
     user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Removes a bookmark."""
+    """Removes a bookmark and keeps the resource save state in sync."""
     user_id = user["id"]
-    res = await db.execute(
-        delete(Bookmark).where(Bookmark.id == bookmark_id, Bookmark.user_id == user_id)
-    )
-    await db.commit()
-    if res.rowcount == 0:
+    bookmark = (
+        await db.execute(
+            select(Bookmark).where(
+                Bookmark.id == bookmark_id, Bookmark.user_id == user_id
+            )
+        )
+    ).scalar_one_or_none()
+    if not bookmark:
         raise HTTPException(status_code=404, detail="Bookmark not found")
+
+    if bookmark.item_type == "resource":
+        await db.execute(
+            delete(SavedResource).where(
+                SavedResource.user_id == user_id,
+                SavedResource.resource_id == bookmark.item_id,
+            )
+        )
+
+    await db.delete(bookmark)
+    await db.commit()
     return {"success": True, "detail": "Bookmark removed"}

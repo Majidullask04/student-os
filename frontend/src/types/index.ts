@@ -19,6 +19,14 @@ export interface Profile {
   followedCreatorIds: string[];
   onboardingCompleted?: boolean;
   diagnosticBaseline?: Record<string, any>;
+  avatar_url?: string;
+  university?: string;
+  degree?: string;
+  branch?: string;
+  graduation_year?: number;
+  weekly_hours?: number;
+  learning_style?: string;
+  settings?: Record<string, any>;
 }
 
 export interface Skill {
@@ -49,6 +57,11 @@ export interface RoadmapTask {
   subTasks?: SubTask[];
   dependencies?: string[];
   resourcesCount?: number;
+  resourceUrl?: string;
+  source_page_ref?: string;
+  taskType?: string;
+  task_type?: string;
+  priority?: string;
 }
 
 export interface RoadmapModule {
@@ -61,6 +74,7 @@ export interface RoadmapModule {
   completedTasks: number;
   percentage: number;
   tasks: RoadmapTask[];
+  estimatedHours?: number;
   whyThisStep?: string;
   aiSuggestion?: {
     text: string;
@@ -92,11 +106,17 @@ export interface RoadmapStage {
 
 export interface Roadmap {
   id: string;
+  title?: string;
   goal: string;
   targetRole: string;
   overallPercentage: number;
   stages: RoadmapStage[];
   modules: RoadmapModule[];
+  sourceType?: string;
+  source_type?: string;
+  source_document_id?: string;
+  weekly_hours_budget?: number;
+  progress_pct?: number;
 }
 
 export type ResourcePlatform = 'YouTube Video' | 'Course (free)' | 'Course' | 'Article' | 'GitHub Repository' | 'Documentation';
@@ -142,6 +162,14 @@ export interface Creator {
   roadmapCoverage: Record<string, 'well' | 'partial' | 'none'>;
 }
 
+export interface ProjectMilestone {
+  id: string;
+  orderIndex?: number;
+  title: string;
+  description?: string;
+  isCompleted: boolean;
+}
+
 export interface Project {
   id: string;
   title: string;
@@ -154,11 +182,12 @@ export interface Project {
   difficulty: 'Beginner Friendly' | 'Intermediate' | 'Advanced';
   category: string;
   thumbnailUrl?: string;
-  commitSha?: string;
-  branch?: string;
-  stars?: number;
-  lastSynced?: string;
-  ciStatus?: 'passing' | 'running' | 'failed';
+  role?: string;
+  architectureOverview?: string;
+  estimatedHours?: number;
+  completedHours?: number;
+  createdAt?: string;
+  milestones?: ProjectMilestone[];
 }
 
 export interface Job {
@@ -273,8 +302,9 @@ export interface AcademicExam {
 
 export interface ActivityLogEntry {
   id: string;
-  date: string; // YYYY-MM-DD
-  hours: number;
-  taskId: string;
-  taskTitle: string;
+  type: string;
+  title: string;
+  durationMins: number;
+  xp: number;
+  date: string;
 }

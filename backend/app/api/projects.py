@@ -19,6 +19,8 @@ class ProjectCreateDTO(BaseModel):
     role: Optional[str] = "AI Engineer"
     difficulty: Optional[str] = "Intermediate"
     technologies: Optional[List[str]] = []
+    techStack: Optional[List[str]] = None
+    status: Optional[str] = "In Progress"
     github_url: Optional[str] = None
     live_url: Optional[str] = None
     architecture_overview: Optional[str] = None
@@ -31,6 +33,7 @@ class ProjectUpdateDTO(BaseModel):
     role: Optional[str] = None
     difficulty: Optional[str] = None
     technologies: Optional[List[str]] = None
+    techStack: Optional[List[str]] = None
     github_url: Optional[str] = None
     live_url: Optional[str] = None
     status: Optional[str] = None
@@ -47,6 +50,27 @@ class GenerateProjectDTO(BaseModel):
     difficulty: Optional[str] = "Intermediate"
     topic: Optional[str] = None
 
+STATUS_LABELS = {
+    "in_progress": "In Progress",
+    "completed": "Completed",
+    "idea": "Idea",
+}
+
+
+def _status_to_label(value: Optional[str]) -> str:
+    if not value:
+        return "In Progress"
+    normalized = value.strip().lower().replace(" ", "_").replace("-", "_")
+    return STATUS_LABELS.get(normalized, "In Progress")
+
+
+def _status_to_db(value: Optional[str]) -> str:
+    if not value:
+        return "in_progress"
+    normalized = value.strip().lower().replace(" ", "_").replace("-", "_")
+    return normalized if normalized in STATUS_LABELS else "in_progress"
+
+
 async def _hydrate_project(proj: Project, db: AsyncSession) -> Dict[str, Any]:
     stmt = select(ProjectMilestone).where(
         ProjectMilestone.project_id == proj.id
@@ -54,6 +78,7 @@ async def _hydrate_project(proj: Project, db: AsyncSession) -> Dict[str, Any]:
     milestones = (await db.execute(stmt)).scalars().all()
     completed_count = sum(1 for m in milestones if m.is_completed)
     progress_pct = int((completed_count / len(milestones)) * 100) if milestones else 0
+    technologies = proj.technologies or []
 
     return {
         "id": proj.id,
@@ -61,17 +86,20 @@ async def _hydrate_project(proj: Project, db: AsyncSession) -> Dict[str, Any]:
         "description": proj.description,
         "role": proj.role,
         "difficulty": proj.difficulty,
-        "technologies": proj.technologies or [],
+        "technologies": technologies,
+        "techStack": technologies,
         "githubUrl": proj.github_url,
         "github_url": proj.github_url,
         "liveUrl": proj.live_url,
         "live_url": proj.live_url,
-        "status": proj.status,
+        "status": _status_to_label(proj.status),
+        "statusRaw": proj.status,
         "architectureOverview": proj.architecture_overview,
         "architecture_overview": proj.architecture_overview,
         "estimatedHours": proj.estimated_hours,
         "completedHours": proj.completed_hours,
         "progress": progress_pct,
+        "category": "Portfolio",
         "milestones": [
             {
                 "id": m.id,
@@ -125,12 +153,12 @@ async def create_project(
         description=dto.description,
         role=dto.role or "AI Engineer",
         difficulty=dto.difficulty or "Intermediate",
-        technologies=dto.technologies or [],
+        technologies=dto.techStack or dto.technologies or [],
         github_url=dto.github_url,
         live_url=dto.live_url,
         architecture_overview=dto.architecture_overview,
         estimated_hours=dto.estimated_hours or 20.0,
-        status="in_progress"
+        status=_status_to_db(dto.status)
     )
     db.add(new_proj)
     await db.flush()
@@ -164,6 +192,10 @@ async def update_project(
         raise HTTPException(status_code=404, detail="Project not found")
 
     update_data = dto.model_dump(exclude_unset=True)
+    if "techStack" in update_data:
+        update_data["technologies"] = update_data.pop("techStack")
+    if "status" in update_data:
+        update_data["status"] = _status_to_db(update_data["status"])
     for field, val in update_data.items():
         if hasattr(proj, field):
             setattr(proj, field, val)
@@ -265,23 +297,17 @@ async def generate_project_blueprint(
             json_mode=True
         )
         parsed = json.loads(content)
-    except Exception:
-        # Fallback structured blueprint
-        parsed = {
-            "title": f"Production {role} Observability Engine",
-            "description": f"Real-time distributed tracing and telemetry harness built with {skills_str}.",
-            "role": role,
-            "difficulty": dto.difficulty or "Intermediate",
-            "technologies": dto.skills or ["Python", "FastAPI", "Docker", "PostgreSQL"],
-            "architecture_overview": "### Architecture\n1. Ingestion Pipeline: Async stream handlers.\n2. Analytics: Sliding window telemetry.\n3. Storage: Relational + vector indices.",
-            "estimated_hours": 20.0,
-            "milestones": [
-                "1. Protocol Definition & Data Schemas",
-                "2. Asynchronous Ingestion Engine",
-                "3. API Endpoints & Observability Dashboard",
-                "4. Docker Containerization & Benchmarking"
-            ]
-        }
+        if not isinstance(parsed, dict) or not parsed.get("title"):
+            raise ValueError("Provider returned an incomplete blueprint.")
+    except Exception as exc:
+        # Surface the failure. A fabricated blueprint would look like real work.
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "The project architect could not generate a blueprint. "
+                "Check that an AI provider is configured in Settings and try again."
+            ),
+        ) from exc
 
     new_proj = Project(
         user_id=user_id,

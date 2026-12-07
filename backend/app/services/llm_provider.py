@@ -81,7 +81,29 @@ class LLMProviderAdapter:
         if not active:
             if settings.TESTING:
                 latency_ms = int((time.perf_counter() - start_time) * 1000)
-                mock_content = json.dumps({"status": "test_ok", "content": "Sample generated output"}) if json_mode else "Sample generated output for testing."
+                if json_mode:
+                    mock_payload: Dict[str, Any] = {
+                        "status": "test_ok",
+                        "content": "Sample generated output",
+                    }
+                    if "project" in prompt.lower() or "milestones" in prompt.lower():
+                        mock_payload.update({
+                            "title": "FastAPI Portfolio Service",
+                            "description": "Production-ready API service with automated tests.",
+                            "role": "Backend Engineer",
+                            "difficulty": "Intermediate",
+                            "technologies": ["Python", "FastAPI", "SQLAlchemy"],
+                            "architecture": "Async REST service with relational persistence.",
+                            "milestones": [
+                                "1. Design Spec",
+                                "2. Core Logic",
+                                "3. Testing & CI/CD",
+                                "4. Deploy",
+                            ],
+                        })
+                    mock_content = json.dumps(mock_payload)
+                else:
+                    mock_content = "Sample generated output for testing."
                 return mock_content, {
                     "latency_ms": max(latency_ms, 5),
                     "prompt_tokens": len(prompt.split()),

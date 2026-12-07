@@ -1,98 +1,257 @@
-import React, { useState, useEffect } from 'react';
-import { Bookmark, ExternalLink, Trash2, BookOpen, Clock, Sparkles } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bookmark, BookOpen, ExternalLink, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
-import { Resource } from '../types';
 import { PageHeader } from '../components/ui/PageHeader';
+import { Skeleton } from '../components/ui/Skeleton';
+import { ErrorState } from '../components/ui/ErrorState';
+import { EmptyState } from '../components/ui/EmptyState';
 import { useToast } from '../components/ui/Toast';
+
+interface SavedItem {
+  id: string;
+  itemType: string;
+  itemId: string;
+  title: string;
+  url?: string;
+  tags: string[];
+  notes?: string;
+  createdAt?: string;
+}
+
+/**
+ * `/bookmarks` returns a polymorphic bookmark row (bookmark id + item id), not a
+ * Resource. Keep the bookmark id for DELETE and normalise the snake/camel pairs.
+ */
+function normalizeBookmark(raw: any): SavedItem {
+  return {
+    id: String(raw?.id ?? ''),
+    itemType: String(raw?.itemType ?? raw?.item_type ?? 'item').toLowerCase(),
+    itemId: String(raw?.itemId ?? raw?.item_id ?? ''),
+    title: raw?.title || 'Untitled bookmark',
+    url: raw?.url || undefined,
+    tags: Array.isArray(raw?.tags) ? raw.tags : [],
+    notes: raw?.notes || undefined,
+    createdAt: raw?.createdAt || raw?.created_at || undefined,
+  };
+}
+
+function formatDate(value?: string) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function typeLabel(type: string) {
+  if (!type) return 'Item';
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
 
 export const Bookmarks: React.FC = () => {
   const { info } = useToast();
-  const [bookmarks, setBookmarks] = useState<Resource[]>([]);
 
-  useEffect(() => {
-    api.getResources().then(res => setBookmarks(res.filter(r => r.saved)));
+  const [bookmarks, setBookmarks] = useState<SavedItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [removingIds, setRemovingIds] = useState<Record<string, boolean>>({});
+  const [removeError, setRemoveError] = useState<{ id: string; message: string } | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setRemoveError(null);
+    try {
+      const data = await api.getBookmarks();
+      setBookmarks((Array.isArray(data) ? data : []).map(normalizeBookmark));
+    } catch (err) {
+      setBookmarks([]);
+      setError(
+        err instanceof Error ? err.message : 'Your saved items could not be loaded.'
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleRemove = (id: string, title: string) => {
-    api.toggleSaveResource(id).then(() => {
-      setBookmarks(prev => prev.filter(r => r.id !== id));
-      info('Bookmark Removed', `"${title}" has been removed from your saved library.`);
-    });
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleRemove = async (bookmark: SavedItem) => {
+    if (removingIds[bookmark.id]) return;
+    setRemovingIds((prev) => ({ ...prev, [bookmark.id]: true }));
+    setRemoveError(null);
+    try {
+      await api.deleteBookmark(bookmark.id);
+      setBookmarks((prev) => prev.filter((item) => item.id !== bookmark.id));
+      info('Bookmark removed', bookmark.title);
+    } catch (err) {
+      setRemoveError({
+        id: bookmark.id,
+        message:
+          err instanceof Error ? err.message : 'The bookmark could not be removed.',
+      });
+    } finally {
+      setRemovingIds((prev) => {
+        const next = { ...prev };
+        delete next[bookmark.id];
+        return next;
+      });
+    }
   };
 
-  return (
-    <div className="space-y-6 animate-fade-in">
-      <PageHeader
-        badge="Personal Library"
-        title="Saved Bookmarks & References"
-        description="Quick access to curated research papers, open-source repositories, lectures, and guides you have saved for later."
-        icon={Bookmark}
-        gradient="from-indigo-600 to-rose-600"
-        metrics={[
-          { label: 'Saved Items', value: bookmarks.length, color: 'text-rose-400' },
-          { label: 'Status', value: 'Synced Offline', color: 'text-emerald-400' }
-        ]}
-      />
+  const retryRemove = () => {
+    const bookmark = bookmarks.find((item) => item.id === removeError?.id);
+    if (bookmark) {
+      void handleRemove(bookmark);
+    }
+  };
 
-      {bookmarks.length === 0 ? (
-        <div className="bg-white rounded-3xl p-12 border border-slate-200/80 text-center space-y-4 shadow-sm max-w-lg mx-auto mt-8">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mx-auto shadow-inner">
-            <Bookmark className="w-6 h-6" />
-          </div>
-          <div className="space-y-1">
-            <h3 className="text-base font-bold text-slate-800">No bookmarks saved yet</h3>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-              Explore curated learning resources, articles, and repos, then click the bookmark button to build your personal library.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {bookmarks.map((res) => (
-            <div 
-              key={res.id} 
-              className="card-hover bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs hover:border-indigo-300 transition flex items-center justify-between gap-4 group"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <img 
-                  src={res.thumbnailUrl} 
-                  alt="" 
-                  className="w-16 h-14 rounded-xl object-cover shrink-0 border border-slate-100 group-hover:scale-105 transition-transform duration-300" 
-                />
-                <div className="min-w-0">
-                  <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md font-mono border border-indigo-100">
-                    {res.platform}
-                  </span>
-                  <h4 className="text-xs font-bold text-slate-900 truncate mt-1 group-hover:text-indigo-600 transition-colors">
-                    {res.title}
-                  </h4>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    {res.creator} • {res.duration}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => handleRemove(res.id, res.title)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 transition cursor-pointer"
-                  title="Remove bookmark"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-                <a
-                  href={res.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-tactile p-2 rounded-xl bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white transition"
-                  title="Open resource"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              </div>
-            </div>
+  if (loading) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title="Bookmarks"
+          subtitle="Everything you have saved across resources, creators, and the workspace."
+          icon={Bookmark}
+        />
+        <div className="space-y-2">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-[72px]" />
           ))}
         </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Bookmarks"
+        subtitle="Everything you have saved across resources, creators, and the workspace."
+        badge={
+          !error
+            ? `${bookmarks.length} ${bookmarks.length === 1 ? 'saved item' : 'saved items'}`
+            : undefined
+        }
+        icon={Bookmark}
+        breadcrumbs={[{ label: 'Workspace' }, { label: 'Bookmarks' }]}
+      />
+
+      {error && (
+        <ErrorState
+          title="Bookmarks unavailable"
+          message={error}
+          onRetry={() => void load()}
+        />
+      )}
+
+      {!error && removeError && (
+        <ErrorState
+          title="Bookmark not removed"
+          message={removeError.message}
+          onRetry={retryRemove}
+          compact
+        />
+      )}
+
+      {!error && bookmarks.length === 0 && (
+        <EmptyState
+          title="No bookmarks saved yet"
+          description="Save a resource, creator, or workspace item and it will collect here for later reading."
+          figure="basket"
+          action={
+            <Link to="/resources" className="btn-primary">
+              <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Browse resources
+            </Link>
+          }
+        />
+      )}
+
+      {!error && bookmarks.length > 0 && (
+        <ul className="surface divide-y divide-line overflow-hidden">
+          {bookmarks.map((bookmark) => {
+            const busy = Boolean(removingIds[bookmark.id]);
+            const savedDate = formatDate(bookmark.createdAt);
+            return (
+              <li
+                key={bookmark.id}
+                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="badge">{typeLabel(bookmark.itemType)}</span>
+                    {savedDate && (
+                      <span className="mono text-[11px] text-ink-muted">Saved {savedDate}</span>
+                    )}
+                  </div>
+
+                  {bookmark.url ? (
+                    <a
+                      href={bookmark.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 block truncate text-[14px] font-semibold text-ink transition-colors hover:text-accent"
+                    >
+                      {bookmark.title}
+                    </a>
+                  ) : (
+                    <p className="mt-1 truncate text-[14px] font-semibold text-ink">
+                      {bookmark.title}
+                    </p>
+                  )}
+
+                  {bookmark.tags.length > 0 && (
+                    <p className="mt-1 truncate text-[11px] text-ink-muted">
+                      {bookmark.tags.slice(0, 5).join(' · ')}
+                    </p>
+                  )}
+
+                  {bookmark.notes && (
+                    <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink-soft">
+                      {bookmark.notes}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1 self-end sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => void handleRemove(bookmark)}
+                    disabled={busy}
+                    aria-label={
+                      busy
+                        ? `Removing bookmark: ${bookmark.title}`
+                        : `Remove bookmark: ${bookmark.title}`
+                    }
+                    aria-busy={busy}
+                    className="grid h-[34px] w-[34px] place-items-center rounded-md text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                  </button>
+
+                  {bookmark.url && (
+                    <a
+                      href={bookmark.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Open ${bookmark.title} in a new tab`}
+                      className="btn-icon"
+                    >
+                      <ExternalLink className="h-4 w-4" strokeWidth={1.75} />
+                    </a>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

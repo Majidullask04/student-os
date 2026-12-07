@@ -1,75 +1,228 @@
 /**
- * Student OS — Hallmark Industrial UI Design Tokens (nutlope/hallmark)
- * Utilitarian academic/engineering design system.
+ * Student OS — Design Tokens
+ * Editorial Precision Workspace. Single source of truth for colour, type,
+ * spacing, radius, elevation and motion. See design.md.
  */
 
 :root {
-  /* Surfaces */
-  --bg-canvas: #090d16;
-  --bg-surface: #0f1629;
-  --bg-elevated: #151e36;
-  --bg-input: #1a2542;
+  color-scheme: light;
 
-  /* Hairline Borders */
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-focus: #3b82f6;
-
-  /* Typography Colors (WCAG AA >= 4.5:1) */
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --text-accent: #60a5fa;
-
-  /* Single Vibrant Accent */
-  --accent-primary: #2563eb;
-  --accent-primary-hover: #1d4ed8;
-  --accent-glow: rgba(37, 99, 235, 0.2);
-
-  /* Status Hues */
-  --status-ok: #10b981;
-  --status-ok-bg: rgba(16, 185, 129, 0.12);
-  --status-warn: #f59e0b;
-  --status-warn-bg: rgba(245, 158, 11, 0.12);
-  --status-danger: #ef4444;
-  --status-danger-bg: rgba(239, 68, 68, 0.12);
-
-  /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, monospace;
-}
-
-/* Light Mode Overrides if system/toggle requests */
-.light {
-  --bg-canvas: #f8fafc;
+  /* ---------------------------------------------------------------- Surfaces */
+  --bg-canvas: #f6f5f1;
   --bg-surface: #ffffff;
-  --bg-elevated: #f1f5f9;
-  --bg-input: #e2e8f0;
+  --bg-subtle: #efede7;
+  --bg-inset: #e8e5dd;
+  --bg-sidebar: #fbfaf7;
 
-  --border-subtle: rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.16);
+  /* ----------------------------------------------------------------- Borders */
+  --border-subtle: #e4e1d8;
+  --border-strong: #cfcabf;
+  --border-focus: #0b5b43;
 
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --text-accent: #2563eb;
+  /* -------------------------------------------------------------- Typography */
+  --text-primary: #191c18;
+  --text-secondary: #535a52;
+  --text-muted: #7f867d;
+  --text-on-accent: #ffffff;
 
-  --accent-primary: #2563eb;
-  --accent-primary-hover: #1d4ed8;
-  --accent-glow: rgba(37, 99, 235, 0.12);
+  /* ------------------------------------------------------------------ Accent */
+  --accent-primary: #0b5b43;
+  --accent-hover: #084a36;
+  --accent-pressed: #063c2c;
+  --accent-soft: #e7f1eb;
+  --accent-ink: #084a36;
+
+  /* ------------------------------------------------------------ Status hues */
+  --status-success: #177a57;
+  --status-success-bg: #e7f2ec;
+  --status-warning: #9a5b08;
+  --status-warning-bg: #fbf0dc;
+  --status-danger: #a72b24;
+  --status-danger-bg: #f9e8e6;
+  --status-info: #285a8c;
+  --status-info-bg: #e9f0f7;
+
+  /* --------------------------------------------------------------- Elevation */
+  --shadow-xs: 0 1px 2px rgba(24, 28, 24, 0.04);
+  --shadow-sm: 0 2px 6px -2px rgba(24, 28, 24, 0.08);
+  --shadow-md: 0 12px 32px -16px rgba(24, 28, 24, 0.24);
+  --shadow-overlay: 0 24px 64px -24px rgba(24, 28, 24, 0.32);
+
+  /* ------------------------------------------------------------------ Radius */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* ------------------------------------------------------------------- Type */
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* ----------------------------------------------------------------- Motion */
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 140ms;
+  --duration-base: 180ms;
+  --duration-slow: 200ms;
+
+  /* --------------------------------------------------------------- Hairline */
+  --hairline-plate-surface: #ffffff;
+  --hairline-plate-canvas: #f6f5f1;
+  --hairline-plate-well: #efede7;
+  --hairline-plate-sidebar: #fbfaf7;
+  --hairline-hi: #1b211c;
+  --hairline-edge: #7f867d;
+  --hairline-mid: #b3afa4;
+  --hairline-lo: #e4e1d8;
 }
 
-/* Tabular numbers for all KPIs, metrics, stats */
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
+/*
+ * Legacy utility ramp.
+ * Tailwind colour utilities still present in older screens resolve to the
+ * locked palette above. New code must use the semantic utilities
+ * (bg-surface, text-ink, border-line, bg-accent ...). This ramp exists so no
+ * screen can render a second palette while it is being migrated.
+ */
+:root {
+  --legacy-slate-50: #faf9f6;
+  --legacy-slate-100: #efede7;
+  --legacy-slate-200: #e4e1d8;
+  --legacy-slate-300: #cfcabf;
+  --legacy-slate-400: #9a978c;
+  --legacy-slate-500: #747a72;
+  --legacy-slate-600: #565a52;
+  --legacy-slate-700: #3c423b;
+  --legacy-slate-800: #262b26;
+  --legacy-slate-900: #191c18;
+  --legacy-slate-950: #0f120f;
 
-/* GPU-only transitions & motion reduction */
-@media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+  --legacy-emerald-50: #e7f2ec;
+  --legacy-emerald-100: #d3e7dc;
+  --legacy-emerald-200: #afd3c2;
+  --legacy-emerald-300: #82b8a0;
+  --legacy-emerald-400: #4e977c;
+  --legacy-emerald-500: #177a57;
+  --legacy-emerald-600: #0f6a4b;
+  --legacy-emerald-700: #0b5b43;
+  --legacy-emerald-800: #084a36;
+  --legacy-emerald-900: #063c2c;
+  --legacy-emerald-950: #03271c;
+
+  --legacy-indigo-50: #e7f1eb;
+  --legacy-indigo-100: #d3e7dc;
+  --legacy-indigo-200: #afd3c2;
+  --legacy-indigo-300: #82b8a0;
+  --legacy-indigo-400: #4e977c;
+  --legacy-indigo-500: #177a57;
+  --legacy-indigo-600: #0b5b43;
+  --legacy-indigo-700: #084a36;
+  --legacy-indigo-800: #063c2c;
+  --legacy-indigo-900: #052f23;
+  --legacy-indigo-950: #03271c;
+
+  --legacy-violet-50: #e7f1eb;
+  --legacy-violet-100: #d3e7dc;
+  --legacy-violet-200: #afd3c2;
+  --legacy-violet-300: #82b8a0;
+  --legacy-violet-400: #4e977c;
+  --legacy-violet-500: #177a57;
+  --legacy-violet-600: #0b5b43;
+  --legacy-violet-700: #084a36;
+  --legacy-violet-800: #063c2c;
+  --legacy-violet-900: #052f23;
+  --legacy-violet-950: #03271c;
+
+  --legacy-purple-50: #e7f1eb;
+  --legacy-purple-100: #d3e7dc;
+  --legacy-purple-200: #afd3c2;
+  --legacy-purple-300: #82b8a0;
+  --legacy-purple-400: #4e977c;
+  --legacy-purple-500: #177a57;
+  --legacy-purple-600: #0b5b43;
+  --legacy-purple-700: #084a36;
+  --legacy-purple-800: #063c2c;
+  --legacy-purple-900: #052f23;
+  --legacy-purple-950: #03271c;
+
+  --legacy-blue-50: #e9f0f7;
+  --legacy-blue-100: #d7e4ef;
+  --legacy-blue-200: #b6cde0;
+  --legacy-blue-300: #8fb0cc;
+  --legacy-blue-400: #5f8cb2;
+  --legacy-blue-500: #285a8c;
+  --legacy-blue-600: #234f7b;
+  --legacy-blue-700: #1d4266;
+  --legacy-blue-800: #183752;
+  --legacy-blue-900: #132b3f;
+  --legacy-blue-950: #0c1b28;
+
+  --legacy-amber-50: #fbf0dc;
+  --legacy-amber-100: #f7e4c4;
+  --legacy-amber-200: #edcb92;
+  --legacy-amber-300: #dfae5e;
+  --legacy-amber-400: #c98f2e;
+  --legacy-amber-500: #9a5b08;
+  --legacy-amber-600: #854e07;
+  --legacy-amber-700: #6f4106;
+  --legacy-amber-800: #593405;
+  --legacy-amber-900: #452804;
+  --legacy-amber-950: #2b1902;
+
+  --legacy-orange-50: #fbf0dc;
+  --legacy-orange-100: #f7e4c4;
+  --legacy-orange-200: #edcb92;
+  --legacy-orange-300: #dfae5e;
+  --legacy-orange-400: #c98f2e;
+  --legacy-orange-500: #9a5b08;
+  --legacy-orange-600: #854e07;
+  --legacy-orange-700: #6f4106;
+  --legacy-orange-800: #593405;
+  --legacy-orange-900: #452804;
+  --legacy-orange-950: #2b1902;
+
+  --legacy-rose-50: #f9e8e6;
+  --legacy-rose-100: #f2d6d2;
+  --legacy-rose-200: #e6b3ad;
+  --legacy-rose-300: #d58c84;
+  --legacy-rose-400: #c15c52;
+  --legacy-rose-500: #a72b24;
+  --legacy-rose-600: #91251f;
+  --legacy-rose-700: #7a1f1a;
+  --legacy-rose-800: #631915;
+  --legacy-rose-900: #4d1310;
+  --legacy-rose-950: #2d0b09;
+
+  --legacy-red-50: #f9e8e6;
+  --legacy-red-100: #f2d6d2;
+  --legacy-red-200: #e6b3ad;
+  --legacy-red-300: #d58c84;
+  --legacy-red-400: #c15c52;
+  --legacy-red-500: #a72b24;
+  --legacy-red-600: #91251f;
+  --legacy-red-700: #7a1f1a;
+  --legacy-red-800: #631915;
+  --legacy-red-900: #4d1310;
+  --legacy-red-950: #2d0b09;
+
+  --legacy-sky-50: #e9f0f7;
+  --legacy-sky-500: #285a8c;
+  --legacy-sky-600: #234f7b;
+
+  --legacy-cyan-50: #e9f0f7;
+  --legacy-cyan-500: #285a8c;
+
+  --legacy-teal-50: #e7f2ec;
+  --legacy-teal-500: #177a57;
+  --legacy-teal-600: #0f6a4b;
+
+  --legacy-green-50: #e7f2ec;
+  --legacy-green-500: #177a57;
+  --legacy-green-600: #0f6a4b;
+
+  --legacy-pink-50: #e7f1eb;
+  --legacy-pink-500: #0b5b43;
+
+  --legacy-fuchsia-50: #e7f1eb;
+  --legacy-fuchsia-500: #0b5b43;
 }
