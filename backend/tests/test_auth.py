@@ -102,3 +102,81 @@ def test_supabase_secret_key_supported_in_settings_and_service(monkeypatch):
     svc = SupabaseService()
     assert svc.url == "https://example.supabase.co"
     assert svc.key == "sb_secret_test_key"
+
+
+@pytest.mark.asyncio
+async def test_jwks_es256_jwt_verification_and_forged_rejection(async_client: AsyncClient, db_session, monkeypatch):
+    import base64
+    from datetime import datetime, timedelta, timezone
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives import serialization
+    from jose import jwt
+    from app.core import security
+
+    priv_key = ec.generate_private_key(ec.SECP256R1())
+    pub_nums = priv_key.public_key().public_numbers()
+
+    def b64url_uint(val: int) -> str:
+        raw = val.to_bytes((val.bit_length() + 7) // 8, "big")
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+    jwk_pub = {
+        "kty": "EC",
+        "crv": "P-256",
+        "kid": "test-es256-key-1",
+        "use": "sig",
+        "alg": "ES256",
+        "x": b64url_uint(pub_nums.x),
+        "y": b64url_uint(pub_nums.y),
+    }
+
+    priv_pem = priv_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+
+    user_id = str(uuid4())
+    db_session.add(Profile(id=user_id, email="jwks@studentos.dev", name="JWKS User", full_name="JWKS User"))
+    await db_session.commit()
+
+    monkeypatch.setattr(security.settings, "SUPABASE_JWKS_URL", "https://example.supabase.co/auth/v1/.well-known/jwks.json")
+
+    async def fake_fetch_jwks(jwks_url: str, force_refresh: bool = False):
+        return [jwk_pub]
+
+    monkeypatch.setattr(security, "_fetch_jwks", fake_fetch_jwks)
+
+    valid_es256 = jwt.encode(
+        {
+            "sub": user_id,
+            "email": "jwks@studentos.dev",
+            "user_metadata": {"name": "JWKS User"},
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
+        },
+        priv_pem,
+        algorithm="ES256",
+        headers={"kid": "test-es256-key-1"},
+    )
+    ok_res = await async_client.get("/api/v1/profiles/me", headers={"Authorization": f"Bearer {valid_es256}"})
+    assert ok_res.status_code == 200
+    assert ok_res.json()["id"] == user_id
+
+    # Forged ES256 signed with different key must fail with 401
+    wrong_priv = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    forged_es256 = jwt.encode(
+        {
+            "sub": user_id,
+            "email": "jwks@studentos.dev",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
+        },
+        wrong_priv,
+        algorithm="ES256",
+        headers={"kid": "test-es256-key-1"},
+    )
+    bad_res = await async_client.get("/api/v1/profiles/me", headers={"Authorization": f"Bearer {forged_es256}"})
+    assert bad_res.status_code == 401

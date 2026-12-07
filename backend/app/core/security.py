@@ -1,9 +1,11 @@
 import os
+import time
 import asyncio
 import hashlib
 import secrets
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from uuid import UUID
+import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
@@ -14,6 +16,55 @@ from app.core.config import settings
 security = HTTPBearer(auto_error=False)
 
 JWT_ALGORITHM = "HS256"
+ASYMMETRIC_ALGORITHMS = {"ES256", "ES384", "ES512", "RS256", "RS384", "RS512"}
+_JWKS_CACHE: Dict[str, tuple[float, List[Dict[str, Any]]]] = {}
+_JWKS_TTL_SECONDS = 600.0
+
+
+def _resolve_jwks_url() -> str:
+    if settings.SUPABASE_JWKS_URL:
+        return settings.SUPABASE_JWKS_URL.strip()
+    if settings.SUPABASE_URL:
+        return f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    return ""
+
+
+async def _fetch_jwks(jwks_url: str, force_refresh: bool = False) -> List[Dict[str, Any]]:
+    now = time.monotonic()
+    cached = _JWKS_CACHE.get(jwks_url)
+    if not force_refresh and cached and (now - cached[0]) < _JWKS_TTL_SECONDS:
+        return cached[1]
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        res = await client.get(jwks_url)
+        res.raise_for_status()
+        keys = res.json().get("keys", [])
+    _JWKS_CACHE[jwks_url] = (now, keys)
+    return keys
+
+
+def _build_jwt_identity(payload: Dict[str, Any], auth_type: str = "jwt") -> Dict[str, Any]:
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token payload missing subject identifier (sub)",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    email = payload.get("email", "")
+    metadata = payload.get("user_metadata", {}) or {}
+    name = (
+        metadata.get("name")
+        or metadata.get("full_name")
+        or (email.split("@")[0] if email else "Student")
+    )
+    return {
+        "id": str(user_id),
+        "email": email,
+        "name": name,
+        "role": payload.get("role", "authenticated"),
+        "auth_type": auth_type,
+        "is_authenticated": True,
+    }
 
 # -----------------------------------------------------------------------------
 # AES-256-GCM Cryptographic Key Management (Zero-Cost BYOK Security)
@@ -145,7 +196,65 @@ async def get_current_user(
                 "is_authenticated": True
             }
 
-    # 2. Strict Supabase JWT Verification
+    # 2. Strict Supabase JWT Verification (JWKS asymmetric + HS256 secret)
+    try:
+        unverified_header = jwt.get_unverified_header(token)
+    except JWTError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid authentication token: {str(e)}",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token_alg = (unverified_header.get("alg") or "").upper()
+    token_kid = unverified_header.get("kid")
+    jwks_url = _resolve_jwks_url()
+
+    if token_alg in ASYMMETRIC_ALGORITHMS and jwks_url:
+        try:
+            keys = await _fetch_jwks(jwks_url)
+            matching_key = next((k for k in keys if not token_kid or k.get("kid") == token_kid), None)
+            if not matching_key and token_kid:
+                keys = await _fetch_jwks(jwks_url, force_refresh=True)
+                matching_key = next((k for k in keys if k.get("kid") == token_kid), None)
+            if not matching_key:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid authentication token: matching JWK not found",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            payload = jwt.decode(
+                token,
+                matching_key,
+                algorithms=[token_alg],
+                options={
+                    "verify_signature": True,
+                    "verify_exp": True,
+                    "verify_aud": False,
+                },
+            )
+            return _build_jwt_identity(payload, auth_type="jwks_jwt")
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication token has expired",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        except HTTPException:
+            raise
+        except JWTError as e:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Invalid authentication token: {str(e)}",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Authentication verification failed: {str(e)}",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
     jwt_secret = settings.SUPABASE_JWT_SECRET
     if not jwt_secret and settings.TESTING:
         jwt_secret = "test-jwt-secret-min-32-chars-long-abcdef"
@@ -163,26 +272,7 @@ async def get_current_user(
                     "verify_aud": False  # Supabase aud is typically 'authenticated'
                 }
             )
-            user_id = payload.get("sub")
-            if not user_id:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Token payload missing subject identifier (sub)",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-
-            email = payload.get("email", "")
-            metadata = payload.get("user_metadata", {})
-            name = metadata.get("name") or metadata.get("full_name") or (email.split("@")[0] if email else "Student")
-
-            return {
-                "id": str(user_id),
-                "email": email,
-                "name": name,
-                "role": payload.get("role", "authenticated"),
-                "auth_type": "jwt",
-                "is_authenticated": True
-            }
+            return _build_jwt_identity(payload, auth_type="jwt")
         except jwt.ExpiredSignatureError:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -190,8 +280,7 @@ async def get_current_user(
                 headers={"WWW-Authenticate": "Bearer"},
             )
         except JWTError as e:
-            # In non-testing mode, allow asymmetric Supabase JWTs (ES256/RS256)
-            # to be verified directly against Supabase Auth when configured.
+            # In non-testing mode, allow tokens to be verified directly against Supabase Auth when configured.
             if settings.TESTING:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
