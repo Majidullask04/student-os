@@ -1,4 +1,5 @@
 import os
+import asyncio
 import hashlib
 import secrets
 from typing import Optional, Dict, Any
@@ -146,59 +147,101 @@ async def get_current_user(
 
     # 2. Strict Supabase JWT Verification
     jwt_secret = settings.SUPABASE_JWT_SECRET
-    if not jwt_secret:
-        # In test mode or when secret is provided in settings
+    if not jwt_secret and settings.TESTING:
         jwt_secret = "test-jwt-secret-min-32-chars-long-abcdef"
 
-    try:
-        # Decode and verify signature, exp, and iat
-        payload = jwt.decode(
-            token,
-            jwt_secret,
-            algorithms=[JWT_ALGORITHM],
-            options={
-                "verify_signature": True,
-                "verify_exp": True,
-                "verify_aud": False  # Supabase aud is typically 'authenticated'
+    if jwt_secret:
+        try:
+            # Decode and verify signature, exp, and iat
+            payload = jwt.decode(
+                token,
+                jwt_secret,
+                algorithms=[JWT_ALGORITHM],
+                options={
+                    "verify_signature": True,
+                    "verify_exp": True,
+                    "verify_aud": False  # Supabase aud is typically 'authenticated'
+                }
+            )
+            user_id = payload.get("sub")
+            if not user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token payload missing subject identifier (sub)",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+
+            email = payload.get("email", "")
+            metadata = payload.get("user_metadata", {})
+            name = metadata.get("name") or metadata.get("full_name") or (email.split("@")[0] if email else "Student")
+
+            return {
+                "id": str(user_id),
+                "email": email,
+                "name": name,
+                "role": payload.get("role", "authenticated"),
+                "auth_type": "jwt",
+                "is_authenticated": True
             }
-        )
-        user_id = payload.get("sub")
-        if not user_id:
+        except jwt.ExpiredSignatureError:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token payload missing subject identifier (sub)",
+                detail="Authentication token has expired",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        
-        email = payload.get("email", "")
-        metadata = payload.get("user_metadata", {})
-        name = metadata.get("name") or metadata.get("full_name") or (email.split("@")[0] if email else "Student")
+        except JWTError as e:
+            # In non-testing mode, allow asymmetric Supabase JWTs (ES256/RS256)
+            # to be verified directly against Supabase Auth when configured.
+            if settings.TESTING:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=f"Invalid authentication token: {str(e)}",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Authentication verification failed: {str(e)}",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
-        return {
-            "id": str(user_id),
-            "email": email,
-            "name": name,
-            "role": payload.get("role", "authenticated"),
-            "auth_type": "jwt",
-            "is_authenticated": True
-        }
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication token has expired",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    except JWTError as e:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid authentication token: {str(e)}",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Authentication verification failed: {str(e)}",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    # 3. Verify token directly via Supabase Auth (supports SUPABASE_URL + SUPABASE_SECRET_KEY)
+    from app.services.supabase_service import supabase_service
+
+    if supabase_service.is_connected():
+        try:
+            auth_res = await asyncio.to_thread(supabase_service.client.auth.get_user, token)
+            supa_user = getattr(auth_res, "user", None)
+            if not supa_user:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid authentication token",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            email = getattr(supa_user, "email", "") or ""
+            metadata = getattr(supa_user, "user_metadata", None) or {}
+            name = metadata.get("name") or metadata.get("full_name") or (email.split("@")[0] if email else "Student")
+            return {
+                "id": str(supa_user.id),
+                "email": email,
+                "name": name,
+                "role": getattr(supa_user, "role", "authenticated") or "authenticated",
+                "auth_type": "supabase_jwt",
+                "is_authenticated": True,
+            }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Invalid authentication token: {str(e)}",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid authentication token: Supabase auth verifier is not configured",
+        headers={"WWW-Authenticate": "Bearer"},
+    )

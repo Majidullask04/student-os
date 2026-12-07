@@ -24,7 +24,12 @@ class SupabaseService:
     """
     def __init__(self):
         self.url = settings.SUPABASE_URL
-        self.key = settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY
+        self.key = (
+            settings.SUPABASE_SECRET_KEY
+            or settings.SUPABASE_SERVICE_ROLE_KEY
+            or settings.SUPABASE_PUBLISHABLE_KEY
+            or settings.SUPABASE_ANON_KEY
+        )
         self.client = None
 
         if self.url and self.key:

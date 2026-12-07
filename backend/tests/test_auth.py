@@ -78,3 +78,27 @@ async def test_pat_token_generation_and_auth(async_client: AsyncClient, db_sessi
     assert res.status_code == 200
     data = res.json()
     assert data["id"] == user_id
+
+
+def test_supabase_secret_key_supported_in_settings_and_service(monkeypatch):
+    from app.core.config import Settings
+    from app.services.supabase_service import SupabaseService
+
+    cfg = Settings(
+        ENVIRONMENT="production",
+        TESTING=False,
+        ENCRYPTION_KEY="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        SUPABASE_URL="https://example.supabase.co",
+        SUPABASE_SECRET_KEY="sb_secret_test_key",
+    )
+    cfg.validate_secrets()
+
+    from app.services import supabase_service as supa_mod
+    monkeypatch.setattr(supa_mod.settings, "SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setattr(supa_mod.settings, "SUPABASE_SECRET_KEY", "sb_secret_test_key")
+    monkeypatch.setattr(supa_mod.settings, "SUPABASE_SERVICE_ROLE_KEY", "")
+    monkeypatch.setattr(supa_mod.settings, "SUPABASE_ANON_KEY", "")
+    monkeypatch.setattr(supa_mod.settings, "SUPABASE_PUBLISHABLE_KEY", "")
+    svc = SupabaseService()
+    assert svc.url == "https://example.supabase.co"
+    assert svc.key == "sb_secret_test_key"

@@ -50,7 +50,7 @@ async def signup(req: AuthRequest, db: AsyncSession = Depends(get_db)):
             }
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Authentication service is currently unavailable. Please verify SUPABASE_URL and SUPABASE_ANON_KEY.",
+            detail="Authentication service is currently unavailable. Please verify SUPABASE_URL and SUPABASE_SECRET_KEY.",
         )
 
     try:

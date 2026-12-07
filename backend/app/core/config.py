@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     
     # Supabase credentials & JWT Auth
     SUPABASE_URL: str = ""
+    SUPABASE_SECRET_KEY: str = ""
+    SUPABASE_PUBLISHABLE_KEY: str = ""
     SUPABASE_ANON_KEY: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
     SUPABASE_JWT_SECRET: str = ""
@@ -49,10 +51,14 @@ class Settings(BaseSettings):
         if self.TESTING:
             return
         errors = []
-        if not self.SUPABASE_JWT_SECRET:
-            # If in development and not set, warn or require
+        has_supabase_server_auth = bool(
+            self.SUPABASE_URL and (self.SUPABASE_SECRET_KEY or self.SUPABASE_SERVICE_ROLE_KEY)
+        )
+        if not self.SUPABASE_JWT_SECRET and not has_supabase_server_auth:
             if self.ENVIRONMENT.lower() == "production":
-                errors.append("SUPABASE_JWT_SECRET is required in production.")
+                errors.append(
+                    "SUPABASE_JWT_SECRET or (SUPABASE_URL + SUPABASE_SECRET_KEY) is required in production."
+                )
         if not self.ENCRYPTION_KEY:
             if self.ENVIRONMENT.lower() == "production":
                 errors.append("ENCRYPTION_KEY is required in production.")
