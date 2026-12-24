@@ -1,17 +1,29 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.db.session import engine, Base
+import app.models  # noqa: F401 - registers all SQLAlchemy tables on Base.metadata
 from app.api import (
     auth, profiles, providers, mcp, roadmap, resources, creators,
     projects, jobs, academics, community, bookmarks, progress,
     notifications, assessment, agent
 )
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Student OS — Zero-Cost AI Architecture & Complete Academic-to-Career Platform",
-    version="2.0.0"
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
 # CORS configuration
