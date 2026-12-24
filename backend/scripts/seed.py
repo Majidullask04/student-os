@@ -5,7 +5,7 @@ import os
 # Add backend directory to sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from app.db.session import async_session_factory
 from app.models import Creator, Resource, Job, Community
 
@@ -69,6 +69,21 @@ SEED_CREATORS = [
         "featured_series": ["Chai aur Python", "Chai aur Backend"],
         "why_relevant": "Pragmatic, ground-up deep dives into engineering fundamentals.",
         "roadmap_coverage": {"stages": [1, 2], "coverage": 80}
+    },
+    {
+        "id": "theboringeducation",
+        "name": "The Boring Education",
+        "handle": "@TheBoringEducation",
+        "avatar_url": "https://www.theboringeducation.com/images/og-image.png",
+        "verified": True,
+        "followers": "50K+",
+        "follower_count": 50000.0,
+        "platform": "Web",
+        "bio": "Tech education platform offering free roadmaps, DSA prep, interview sheets, and career playbooks.",
+        "tags": ["Roadmaps", "DSA", "System Design", "Interview Prep", "Full Stack", "AI/ML"],
+        "featured_series": ["DSA Yatra", "PrepYatra", "Tech Roadmaps"],
+        "why_relevant": "Structured roadmaps and interview preparation guides tailored for engineering students.",
+        "roadmap_coverage": {"stages": [1, 2, 3, 4], "coverage": 90}
     }
 ]
 
@@ -108,6 +123,409 @@ SEED_RESOURCES = [
         "duration": "1h 45m",
         "url": "https://fastapi.tiangolo.com/tutorial/",
         "rating": 4.85
+    },
+    # The Boring Education — Curated External Guides (AI Engineering)
+    {
+        "title": "Agentic AI Engineer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "AI Engineering",
+        "tags": ["Agentic AI", "LLMs", "AI Agents", "Roadmap"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/agentic-ai-engineer-roadmap",
+        "rating": 4.8
+    },
+    {
+        "title": "AI/ML Engineer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "AI Engineering",
+        "tags": ["AI", "Machine Learning", "Python", "Roadmap"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/aiml-engineer-roadmap",
+        "rating": 4.8
+    },
+    {
+        "title": "Generative AI Engineer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "AI Engineering",
+        "tags": ["GenAI", "LLMs", "RAG", "Roadmap"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/genai-engineer-roadmap",
+        "rating": 4.8
+    },
+    # The Boring Education — Backend & Frontend
+    {
+        "title": "Backend Engineer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Backend & Frontend",
+        "tags": ["Backend", "APIs", "Databases", "Roadmap"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/backend-engineer-roadmap",
+        "rating": 4.8
+    },
+    {
+        "title": "Frontend Engineer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Backend & Frontend",
+        "tags": ["Frontend", "HTML", "CSS", "JavaScript", "React", "Roadmap"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/frontend-engineer-roadmap",
+        "rating": 4.8
+    },
+    {
+        "title": "Mobile App Developer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Backend & Frontend",
+        "tags": ["Mobile", "iOS", "Android", "React Native", "Flutter", "Roadmap"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/mobile-app-developer-roadmap",
+        "rating": 4.7
+    },
+    {
+        "title": "Blockchain Engineer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Backend & Frontend",
+        "tags": ["Blockchain", "Web3", "Solidity", "Smart Contracts", "Roadmap"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/blockchain-engineer-roadmap",
+        "rating": 4.7
+    },
+    # The Boring Education — Cloud, DevOps & Security
+    {
+        "title": "Cloud Engineer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Cloud, DevOps & Security",
+        "tags": ["Cloud", "AWS", "GCP", "Azure", "Roadmap"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/cloud-engineer-roadmap",
+        "rating": 4.8
+    },
+    {
+        "title": "DevOps Engineer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Cloud, DevOps & Security",
+        "tags": ["DevOps", "Docker", "Kubernetes", "CI/CD", "Roadmap"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/devops-engineer-roadmap",
+        "rating": 4.8
+    },
+    {
+        "title": "Cyber Security Engineer Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Cloud, DevOps & Security",
+        "tags": ["Cyber Security", "Networking", "Security", "Roadmap"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/cyber-security-engineer-roadmap",
+        "rating": 4.8
+    },
+    {
+        "title": "Ethical Hacking Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Cloud, DevOps & Security",
+        "tags": ["Ethical Hacking", "Penetration Testing", "Security", "Roadmap"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/ethical-hacking-roadmap",
+        "rating": 4.7
+    },
+    # The Boring Education — System Design & Engineering Craft
+    {
+        "title": "System Design Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "System Design & Engineering Craft",
+        "tags": ["System Design", "Architecture", "Scalability", "Roadmap"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/system-design-roadmap",
+        "rating": 4.9
+    },
+    {
+        "title": "Clean Code for Developers",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "System Design & Engineering Craft",
+        "tags": ["Clean Code", "Best Practices", "Software Craft"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/clean-code-for-developers",
+        "rating": 4.8
+    },
+    {
+        "title": "Testing Guide for Developers",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "System Design & Engineering Craft",
+        "tags": ["Testing", "Unit Testing", "QA", "Engineering Craft"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/testing-guide-for-developers",
+        "rating": 4.7
+    },
+    {
+        "title": "Git & GitHub Contributor Playbook",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "System Design & Engineering Craft",
+        "tags": ["Git", "GitHub", "Open Source", "Version Control"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/git-github-contributor-playbook",
+        "rating": 4.8
+    },
+    {
+        "title": "Free APIs Every Developer Should Know",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "System Design & Engineering Craft",
+        "tags": ["APIs", "REST", "Projects", "Developer Tools"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/free-apis-every-developer-should-know",
+        "rating": 4.7
+    },
+    # The Boring Education — DSA & Interview Prep
+    {
+        "title": "DSA Escape Plan 2026",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["DSA", "Algorithms", "Data Structures", "Interview Prep"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/dsa-escape-plan-2026",
+        "rating": 4.9
+    },
+    {
+        "title": "Placement Preparation Roadmap",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["Placements", "Interview Prep", "DSA", "Roadmap"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/placement-preparation-roadmap",
+        "rating": 4.8
+    },
+    {
+        "title": "System Design Interview Questions",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["System Design", "Interviews", "Scalability"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/system-design-interview-questions",
+        "rating": 4.8
+    },
+    {
+        "title": "JavaScript Interview Questions",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["JavaScript", "Frontend", "Interviews"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/javascript-interview-questions",
+        "rating": 4.8
+    },
+    {
+        "title": "React Interview Questions",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["React", "Frontend", "Interviews"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/react-interview-questions",
+        "rating": 4.8
+    },
+    {
+        "title": "Node.js & Express Interview Questions",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["Node.js", "Express", "Backend", "Interviews"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/nodejs-express-interview-questions",
+        "rating": 4.8
+    },
+    {
+        "title": "HR Interview Questions",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["HR", "Behavioral", "Interviews", "Career"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/hr-interview-questions",
+        "rating": 4.7
+    },
+    # The Boring Education — Career & Student Perks
+    {
+        "title": "Free Stuff Developers Can Get with a Student Email (2026)",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Career & Student Perks",
+        "tags": ["Students", "Free Perks", "Developer Tools"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/free-stuff-developers-can-get-with-student-email-2026",
+        "rating": 4.9
+    },
+    {
+        "title": "Cold Email Guide for Developers",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Career & Student Perks",
+        "tags": ["Cold Email", "Networking", "Job Search", "Career"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/cold-email-guide",
+        "rating": 4.7
+    },
+    {
+        "title": "LinkedIn for Developers Guide",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Career & Student Perks",
+        "tags": ["LinkedIn", "Personal Branding", "Career"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/linkedin-for-developers-guide",
+        "rating": 4.7
+    },
+    {
+        "title": "Referral Strategy Guide",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Career & Student Perks",
+        "tags": ["Referrals", "Networking", "Job Search", "Career"],
+        "difficulty": "Beginner",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/referral-strategy-guide",
+        "rating": 4.7
+    },
+    {
+        "title": "Freelance Developer Guide",
+        "platform": "Guide",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Career & Student Perks",
+        "tags": ["Freelancing", "Clients", "Career"],
+        "difficulty": "Intermediate",
+        "duration": "Self-paced",
+        "url": "https://resources.theboringeducation.com/freelance-developer-guide",
+        "rating": 4.7
+    },
+    # The Boring Education — Satellite Interactive Platforms
+    {
+        "title": "DSA Yatra — Interactive DSA Practice Platform",
+        "platform": "Interactive Platform",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["DSA", "Practice", "Interactive", "Algorithms"],
+        "difficulty": "Beginner",
+        "duration": "Ongoing",
+        "url": "https://dsayatra.theboringeducation.com",
+        "rating": 4.8
+    },
+    {
+        "title": "PrepYatra — Interview Preparation Companion",
+        "platform": "Interactive Platform",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["Interview Prep", "Tracking", "Interactive", "Career"],
+        "difficulty": "Beginner",
+        "duration": "Ongoing",
+        "url": "https://prepyatra.theboringeducation.com",
+        "rating": 4.8
+    },
+    {
+        "title": "TechYatra — Curated Tech Learning Paths",
+        "platform": "Interactive Platform",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "System Design & Engineering Craft",
+        "tags": ["Learning Paths", "Roadmaps", "Interactive", "Web"],
+        "difficulty": "Beginner",
+        "duration": "Ongoing",
+        "url": "https://techyatra.theboringeducation.com",
+        "rating": 4.8
+    },
+    {
+        "title": "ResumeYatra — Developer Resume Builder & Review",
+        "platform": "Interactive Platform",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "Career & Student Perks",
+        "tags": ["Resume", "Job Search", "Interactive", "Career"],
+        "difficulty": "Beginner",
+        "duration": "Ongoing",
+        "url": "https://resumeyatra.theboringeducation.com",
+        "rating": 4.8
+    },
+    {
+        "title": "OnCampus — Campus Placement Prep Platform",
+        "platform": "Interactive Platform",
+        "creator": "The Boring Education",
+        "thumbnail_url": "https://www.theboringeducation.com/images/og-image.png",
+        "category": "DSA & Interview Prep",
+        "tags": ["On-Campus", "Placements", "Interactive", "Students"],
+        "difficulty": "Beginner",
+        "duration": "Ongoing",
+        "url": "https://oncampus.theboringeducation.com",
+        "rating": 4.8
     }
 ]
 
@@ -183,7 +601,11 @@ async def seed():
 
         # 3. Resources
         for r in SEED_RESOURCES:
-            res = await session.execute(select(Resource).where(Resource.title == r["title"]))
+            res = await session.execute(
+                select(Resource).where(
+                    or_(Resource.url == r["url"], Resource.title == r["title"])
+                )
+            )
             if not res.scalar_one_or_none():
                 session.add(Resource(**r))
                 print(f"[Seed] Added resource: {r['title']}")

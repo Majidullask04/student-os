@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,11 +12,19 @@ from app.api import (
     notifications, assessment, agent
 )
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    if not settings.TESTING:
+        try:
+            from scripts.seed import seed
+            await seed()
+        except Exception:
+            logger.exception("Auto-seed on startup failed; continuing boot.")
     yield
 
 
