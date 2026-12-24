@@ -118,5 +118,9 @@ export const ProtectedRoute: React.FC = () => {
     return <Navigate to="/onboarding" replace />;
   }
 
-  return <Outlet />;
+  if (onboarded && location.pathname === '/onboarding') {
+    return <Navigate to="/roadmap" replace />;
+  }
+
+  return <Outlet context={{ markOnboarded: () => setOnboarded(true) }} />;
 };

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -139,6 +139,7 @@ const HOUR_OPTIONS = [5, 10, 15, 20, 30];
 
 export const Onboarding: React.FC = () => {
   const navigate = useNavigate();
+  const outletContext = useOutletContext<{ markOnboarded?: () => void } | null>();
   const { user } = useAuth();
 
   const [step, setStep] = useState(1);
@@ -227,6 +228,7 @@ export const Onboarding: React.FC = () => {
         },
       });
       if (!profile) throw new Error('The server did not return a profile.');
+      outletContext?.markOnboarded?.();
       navigate('/roadmap', { replace: true });
     } catch (err) {
       setSubmitError(
