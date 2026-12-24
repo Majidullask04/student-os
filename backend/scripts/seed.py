@@ -160,6 +160,21 @@ SEED_CREATORS = [
         "why_relevant": "Practical containerization and deployment skills for shipping full-stack apps.",
         "roadmap_coverage": {"stages": [3, 4], "coverage": 85},
     },
+    {
+        "id": "preparationstreet",
+        "name": "Preparation Street",
+        "handle": "@preparationstreet",
+        "avatar_url": "https://www.preparationstreet.com/favicon.ico",
+        "verified": True,
+        "followers": "Community",
+        "follower_count": 10000.0,
+        "platform": "Web",
+        "bio": "Structured coding foundations, algorithmic thinking, and placement preparation sheets.",
+        "tags": ["Coding Foundations", "Number Theory", "Pattern Printing", "Recursion", "Placements"],
+        "featured_series": ["150 Problem Sheet — Coding Foundations"],
+        "why_relevant": "Beginner-first pre-DSA progression covering loops, math logic, patterns, and recursion before trees and graphs.",
+        "roadmap_coverage": {"stages": [1], "coverage": 90},
+    },
 ]
 
 SEED_RESOURCES = [
@@ -721,6 +736,18 @@ SEED_RESOURCES = [
         "difficulty": "Beginner",
         "duration": "3h",
         "url": "https://www.youtube.com/watch?v=3c-iBn73dDE",
+        "rating": 4.9,
+    },
+    {
+        "title": "150 Problem Sheet — Coding Foundations (3 Sprints)",
+        "platform": "Practice Sheet",
+        "creator": "Preparation Street",
+        "thumbnail_url": "https://www.preparationstreet.com/favicon.ico",
+        "category": "Coding Foundations",
+        "tags": ["Beginner", "Loops & Patterns", "Number Theory", "Recursion", "Campus Placements"],
+        "difficulty": "Beginner",
+        "duration": "150 Problems (3 Sprints)",
+        "url": "https://www.preparationstreet.com/home/150sheet",
         "rating": 4.9,
     },
 ]
