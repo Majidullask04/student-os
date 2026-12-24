@@ -1,5 +1,7 @@
 import os
+from datetime import datetime, timezone
 from typing import AsyncGenerator
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
 from app.core.config import settings
@@ -34,6 +36,26 @@ else:
     engine_kwargs["max_overflow"] = 20
 
 engine = create_async_engine(db_url, **engine_kwargs)
+
+
+def _to_naive_utc(val):
+    if isinstance(val, datetime) and val.tzinfo is not None:
+        return val.astimezone(timezone.utc).replace(tzinfo=None)
+    if isinstance(val, dict):
+        return {k: _to_naive_utc(v) for k, v in val.items()}
+    if isinstance(val, tuple):
+        return tuple(_to_naive_utc(v) for v in val)
+    if isinstance(val, list):
+        return [_to_naive_utc(v) for v in val]
+    return val
+
+
+@event.listens_for(engine.sync_engine, "before_cursor_execute", retval=True)
+def _normalize_datetimes(_conn, _cursor, statement, parameters, _context, _executemany):
+    if parameters:
+        parameters = _to_naive_utc(parameters)
+    return statement, parameters
+
 
 async_session_factory = async_sessionmaker(
     bind=engine,
