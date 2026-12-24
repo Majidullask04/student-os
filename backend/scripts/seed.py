@@ -5,7 +5,7 @@ import os
 # Add backend directory to sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from app.db.session import async_session_factory
 from app.models import Creator, Resource, Job, Community
 
@@ -134,7 +134,7 @@ SEED_RESOURCES = [
         "tags": ["Agentic AI", "LLMs", "AI Agents", "Roadmap"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/agentic-ai-engineer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/agentic-ai-engineer-roadmap",
         "rating": 4.8
     },
     {
@@ -146,7 +146,7 @@ SEED_RESOURCES = [
         "tags": ["AI", "Machine Learning", "Python", "Roadmap"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/aiml-engineer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/aiml-engineer-roadmap",
         "rating": 4.8
     },
     {
@@ -158,7 +158,7 @@ SEED_RESOURCES = [
         "tags": ["GenAI", "LLMs", "RAG", "Roadmap"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/genai-engineer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/genai-engineer-roadmap",
         "rating": 4.8
     },
     # The Boring Education — Backend & Frontend
@@ -171,7 +171,7 @@ SEED_RESOURCES = [
         "tags": ["Backend", "APIs", "Databases", "Roadmap"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/backend-engineer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/backend-engineer-roadmap",
         "rating": 4.8
     },
     {
@@ -183,7 +183,7 @@ SEED_RESOURCES = [
         "tags": ["Frontend", "HTML", "CSS", "JavaScript", "React", "Roadmap"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/frontend-engineer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/frontend-engineer-roadmap",
         "rating": 4.8
     },
     {
@@ -195,7 +195,7 @@ SEED_RESOURCES = [
         "tags": ["Mobile", "iOS", "Android", "React Native", "Flutter", "Roadmap"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/mobile-app-developer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/mobile-app-developer-roadmap",
         "rating": 4.7
     },
     {
@@ -207,7 +207,7 @@ SEED_RESOURCES = [
         "tags": ["Blockchain", "Web3", "Solidity", "Smart Contracts", "Roadmap"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/blockchain-engineer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/blockchain-engineer-roadmap",
         "rating": 4.7
     },
     # The Boring Education — Cloud, DevOps & Security
@@ -220,7 +220,7 @@ SEED_RESOURCES = [
         "tags": ["Cloud", "AWS", "GCP", "Azure", "Roadmap"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/cloud-engineer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/cloud-engineer-roadmap",
         "rating": 4.8
     },
     {
@@ -232,7 +232,7 @@ SEED_RESOURCES = [
         "tags": ["DevOps", "Docker", "Kubernetes", "CI/CD", "Roadmap"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/devops-engineer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/devops-engineer-roadmap",
         "rating": 4.8
     },
     {
@@ -244,7 +244,7 @@ SEED_RESOURCES = [
         "tags": ["Cyber Security", "Networking", "Security", "Roadmap"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/cyber-security-engineer-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/cyber-security-engineer-roadmap",
         "rating": 4.8
     },
     {
@@ -256,7 +256,7 @@ SEED_RESOURCES = [
         "tags": ["Ethical Hacking", "Penetration Testing", "Security", "Roadmap"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/ethical-hacking-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/ethical-hacking-roadmap",
         "rating": 4.7
     },
     # The Boring Education — System Design & Engineering Craft
@@ -269,7 +269,7 @@ SEED_RESOURCES = [
         "tags": ["System Design", "Architecture", "Scalability", "Roadmap"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/system-design-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/system-design-roadmap",
         "rating": 4.9
     },
     {
@@ -281,7 +281,7 @@ SEED_RESOURCES = [
         "tags": ["Clean Code", "Best Practices", "Software Craft"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/clean-code-for-developers",
+        "url": "https://resources.theboringeducation.com/resources/clean-code-for-developers",
         "rating": 4.8
     },
     {
@@ -293,7 +293,7 @@ SEED_RESOURCES = [
         "tags": ["Testing", "Unit Testing", "QA", "Engineering Craft"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/testing-guide-for-developers",
+        "url": "https://resources.theboringeducation.com/resources/testing-guide-for-developers",
         "rating": 4.7
     },
     {
@@ -305,7 +305,7 @@ SEED_RESOURCES = [
         "tags": ["Git", "GitHub", "Open Source", "Version Control"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/git-github-contributor-playbook",
+        "url": "https://resources.theboringeducation.com/resources/git-github-contributor-playbook",
         "rating": 4.8
     },
     {
@@ -317,7 +317,7 @@ SEED_RESOURCES = [
         "tags": ["APIs", "REST", "Projects", "Developer Tools"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/free-apis-every-developer-should-know",
+        "url": "https://resources.theboringeducation.com/resources/free-apis-every-developer-should-know",
         "rating": 4.7
     },
     # The Boring Education — DSA & Interview Prep
@@ -330,7 +330,7 @@ SEED_RESOURCES = [
         "tags": ["DSA", "Algorithms", "Data Structures", "Interview Prep"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/dsa-escape-plan-2026",
+        "url": "https://resources.theboringeducation.com/resources/dsa-escape-plan-2026",
         "rating": 4.9
     },
     {
@@ -342,7 +342,7 @@ SEED_RESOURCES = [
         "tags": ["Placements", "Interview Prep", "DSA", "Roadmap"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/placement-preparation-roadmap",
+        "url": "https://resources.theboringeducation.com/resources/placement-preparation-roadmap",
         "rating": 4.8
     },
     {
@@ -354,7 +354,7 @@ SEED_RESOURCES = [
         "tags": ["System Design", "Interviews", "Scalability"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/system-design-interview-questions",
+        "url": "https://resources.theboringeducation.com/resources/system-design-interview-questions",
         "rating": 4.8
     },
     {
@@ -366,7 +366,7 @@ SEED_RESOURCES = [
         "tags": ["JavaScript", "Frontend", "Interviews"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/javascript-interview-questions",
+        "url": "https://resources.theboringeducation.com/resources/javascript-interview-questions",
         "rating": 4.8
     },
     {
@@ -378,7 +378,7 @@ SEED_RESOURCES = [
         "tags": ["React", "Frontend", "Interviews"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/react-interview-questions",
+        "url": "https://resources.theboringeducation.com/resources/react-interview-questions",
         "rating": 4.8
     },
     {
@@ -390,7 +390,7 @@ SEED_RESOURCES = [
         "tags": ["Node.js", "Express", "Backend", "Interviews"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/nodejs-express-interview-questions",
+        "url": "https://resources.theboringeducation.com/resources/nodejs-express-interview-questions",
         "rating": 4.8
     },
     {
@@ -402,7 +402,7 @@ SEED_RESOURCES = [
         "tags": ["HR", "Behavioral", "Interviews", "Career"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/hr-interview-questions",
+        "url": "https://resources.theboringeducation.com/resources/hr-interview-questions",
         "rating": 4.7
     },
     # The Boring Education — Career & Student Perks
@@ -415,7 +415,7 @@ SEED_RESOURCES = [
         "tags": ["Students", "Free Perks", "Developer Tools"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/free-stuff-developers-can-get-with-student-email-2026",
+        "url": "https://resources.theboringeducation.com/resources/free-stuff-developers-can-get-with-student-email-2026",
         "rating": 4.9
     },
     {
@@ -427,7 +427,7 @@ SEED_RESOURCES = [
         "tags": ["Cold Email", "Networking", "Job Search", "Career"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/cold-email-guide",
+        "url": "https://resources.theboringeducation.com/resources/cold-email-guide",
         "rating": 4.7
     },
     {
@@ -439,7 +439,7 @@ SEED_RESOURCES = [
         "tags": ["LinkedIn", "Personal Branding", "Career"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/linkedin-for-developers-guide",
+        "url": "https://resources.theboringeducation.com/resources/linkedin-for-developers-guide",
         "rating": 4.7
     },
     {
@@ -451,7 +451,7 @@ SEED_RESOURCES = [
         "tags": ["Referrals", "Networking", "Job Search", "Career"],
         "difficulty": "Beginner",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/referral-strategy-guide",
+        "url": "https://resources.theboringeducation.com/resources/referral-strategy-guide",
         "rating": 4.7
     },
     {
@@ -463,7 +463,7 @@ SEED_RESOURCES = [
         "tags": ["Freelancing", "Clients", "Career"],
         "difficulty": "Intermediate",
         "duration": "Self-paced",
-        "url": "https://resources.theboringeducation.com/freelance-developer-guide",
+        "url": "https://resources.theboringeducation.com/resources/freelance-developer-guide",
         "rating": 4.7
     },
     # The Boring Education — Satellite Interactive Platforms
@@ -601,14 +601,14 @@ async def seed():
 
         # 3. Resources
         for r in SEED_RESOURCES:
-            res = await session.execute(
-                select(Resource).where(
-                    or_(Resource.url == r["url"], Resource.title == r["title"])
-                )
-            )
-            if not res.scalar_one_or_none():
+            res = await session.execute(select(Resource).where(Resource.title == r["title"]))
+            existing = res.scalar_one_or_none()
+            if not existing:
                 session.add(Resource(**r))
                 print(f"[Seed] Added resource: {r['title']}")
+            elif existing.url != r["url"]:
+                existing.url = r["url"]
+                print(f"[Seed] Updated resource URL: {r['title']}")
 
         # 4. Jobs
         for j in SEED_JOBS:
