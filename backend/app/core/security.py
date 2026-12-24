@@ -1,8 +1,10 @@
 import os
+import time
 import hashlib
 import secrets
 from typing import Optional, Dict, Any
 from uuid import UUID
+import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
@@ -13,6 +15,25 @@ from app.core.config import settings
 security = HTTPBearer(auto_error=False)
 
 JWT_ALGORITHM = "HS256"
+
+_JWKS_CACHE: Dict[str, Any] = {"keys": [], "fetched_at": 0.0}
+_JWKS_TTL_SECONDS = 3600
+
+
+async def _get_supabase_jwks(force_refresh: bool = False) -> list[dict]:
+    now = time.time()
+    if not force_refresh and _JWKS_CACHE["keys"] and (now - _JWKS_CACHE["fetched_at"] < _JWKS_TTL_SECONDS):
+        return _JWKS_CACHE["keys"]
+    supabase_url = (settings.SUPABASE_URL or "").rstrip("/")
+    if not supabase_url:
+        return []
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        resp = await client.get(f"{supabase_url}/auth/v1/.well-known/jwks.json")
+        resp.raise_for_status()
+        keys = resp.json().get("keys", [])
+        _JWKS_CACHE["keys"] = keys
+        _JWKS_CACHE["fetched_at"] = now
+        return keys
 
 # -----------------------------------------------------------------------------
 # AES-256-GCM Cryptographic Key Management (Zero-Cost BYOK Security)
@@ -144,23 +165,44 @@ async def get_current_user(
                 "is_authenticated": True
             }
 
-    # 2. Strict Supabase JWT Verification
-    jwt_secret = settings.SUPABASE_JWT_SECRET
-    if not jwt_secret:
-        # In test mode or when secret is provided in settings
-        jwt_secret = "test-jwt-secret-min-32-chars-long-abcdef"
-
+    # 2. Strict Supabase JWT Verification (ES256/RS256 via JWKS + HS256 fallback)
     try:
-        # Decode and verify signature, exp, and iat
+        header = jwt.get_unverified_header(token)
+        alg = header.get("alg", JWT_ALGORITHM)
+        kid = header.get("kid")
+
+        if alg == "HS256":
+            verify_key: Any = settings.SUPABASE_JWT_SECRET or "test-jwt-secret-min-32-chars-long-abcdef"
+            allowed_algs = ["HS256"]
+        elif alg in ("ES256", "RS256"):
+            keys = await _get_supabase_jwks()
+            verify_key = next((k for k in keys if not kid or k.get("kid") == kid), None)
+            if not verify_key:
+                keys = await _get_supabase_jwks(force_refresh=True)
+                verify_key = next((k for k in keys if not kid or k.get("kid") == kid), None)
+            if not verify_key:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Unable to find matching Supabase signing key",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            allowed_algs = [alg]
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Unsupported token algorithm: {alg}",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
         payload = jwt.decode(
             token,
-            jwt_secret,
-            algorithms=[JWT_ALGORITHM],
+            verify_key,
+            algorithms=allowed_algs,
             options={
                 "verify_signature": True,
                 "verify_exp": True,
-                "verify_aud": False  # Supabase aud is typically 'authenticated'
-            }
+                "verify_aud": False,
+            },
         )
         user_id = payload.get("sub")
         if not user_id:
