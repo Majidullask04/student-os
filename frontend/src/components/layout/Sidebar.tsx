@@ -8,6 +8,7 @@ import {
   FolderGit2,
   BookOpen,
   Bookmark,
+  ListChecks,
   Briefcase,
   BarChart3,
   Users2,
@@ -48,6 +49,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: 'Academics', path: '/academics', icon: GraduationCap },
       { label: 'Projects', path: '/projects', icon: FolderGit2 },
+      { label: 'Practice Sheets', path: '/sheets', icon: ListChecks },
       { label: 'Resources', path: '/resources', icon: BookOpen },
       { label: 'Bookmarks', path: '/bookmarks', icon: Bookmark },
     ],

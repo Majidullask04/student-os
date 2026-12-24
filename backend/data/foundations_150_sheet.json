@@ -1,0 +1,2802 @@
+{
+  "sheet_id": "student-os-foundations-150",
+  "title": "Student OS — 150 Coding Foundations Sheet",
+  "description": "Original 3-sprint, 17-topic, 150-problem progression from basic math and loops through number theory, bit manipulation, 2D patterns, data structures from scratch, recursion, and capstone challenges.",
+  "total_problems": 150,
+  "total_sprints": 3,
+  "total_topics": 17,
+  "sprints": [
+    {
+      "sprint": 1,
+      "title": "Sprint 1 - Coding Foundations",
+      "problem_count": 50,
+      "topics": [
+        {
+          "name": "Basic Math & Arithmetic",
+          "count": 8
+        },
+        {
+          "name": "Number Theory Fundamentals",
+          "count": 8
+        },
+        {
+          "name": "Conditionals & Logic",
+          "count": 8
+        },
+        {
+          "name": "Loops & Patterns",
+          "count": 10
+        },
+        {
+          "name": "Strings",
+          "count": 8
+        },
+        {
+          "name": "Arrays & Data Operations",
+          "count": 8
+        }
+      ]
+    },
+    {
+      "sprint": 2,
+      "title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "problem_count": 50,
+      "topics": [
+        {
+          "name": "Sieve & Prime Algorithms",
+          "count": 8
+        },
+        {
+          "name": "Combinatorics & Math Series",
+          "count": 8
+        },
+        {
+          "name": "Bit Manipulation",
+          "count": 6
+        },
+        {
+          "name": "Geometry & Applied Math",
+          "count": 8
+        },
+        {
+          "name": "Advanced Pattern Printing",
+          "count": 8
+        },
+        {
+          "name": "Special Numbers & Sequences",
+          "count": 12
+        }
+      ]
+    },
+    {
+      "sprint": 3,
+      "title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "problem_count": 50,
+      "topics": [
+        {
+          "name": "Advanced 2D Pattern Printing",
+          "count": 10
+        },
+        {
+          "name": "Simulation & Data Structures from Scratch",
+          "count": 10
+        },
+        {
+          "name": "Recursion Deep-Dive",
+          "count": 12
+        },
+        {
+          "name": "Advanced Special Numbers",
+          "count": 10
+        },
+        {
+          "name": "Capstone Challenges",
+          "count": 8
+        }
+      ]
+    }
+  ],
+  "problems": [
+    {
+      "id": "f150-001",
+      "number": 1,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Basic Math & Arithmetic",
+      "title": "Greeting & Formatted Receipt",
+      "difficulty": "Easy",
+      "statement": "Read a student's name and two item prices, then print a greeting and the subtotal rounded to 2 decimal places.",
+      "example_input": "Aarav 120.5 79.5",
+      "example_output": "Hello Aarav, Total: 200.00",
+      "hint": "Use float parsing and fixed-precision formatting.",
+      "concepts": [
+        "I/O",
+        "Floats"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-002",
+      "number": 2,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Basic Math & Arithmetic",
+      "title": "Swap Without a Third Variable",
+      "difficulty": "Easy",
+      "statement": "Given two integers a and b, swap their values using arithmetic operations without declaring a temporary variable.",
+      "example_input": "a=14, b=29",
+      "example_output": "a=29, b=14",
+      "hint": "Use a = a + b, b = a - b, a = a - b.",
+      "concepts": [
+        "Variables",
+        "Arithmetic"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-003",
+      "number": 3,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Basic Math & Arithmetic",
+      "title": "Celsius to Fahrenheit & Kelvin",
+      "difficulty": "Easy",
+      "statement": "Convert a temperature in Celsius into both Fahrenheit and Kelvin, rounded to 2 decimals.",
+      "example_input": "25",
+      "example_output": "F: 77.00, K: 298.15",
+      "hint": "F = C * 9/5 + 32; K = C + 273.15.",
+      "concepts": [
+        "Formulas",
+        "Precision"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-004",
+      "number": 4,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Basic Math & Arithmetic",
+      "title": "Compound Interest Growth",
+      "difficulty": "Easy",
+      "statement": "Compute final amount and interest earned given principal P, annual rate R%, compounding frequency n, and years t.",
+      "example_input": "P=10000 R=8 n=4 t=3",
+      "example_output": "Amount: 12682.42, Interest: 2682.42",
+      "hint": "Apply A = P * (1 + r/n)^(n*t).",
+      "concepts": [
+        "Exponents",
+        "Finance Math"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-005",
+      "number": 5,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Basic Math & Arithmetic",
+      "title": "Digit Sum & Digit Product",
+      "difficulty": "Easy",
+      "statement": "Given a positive integer N, return the sum and product of all its decimal digits.",
+      "example_input": "4052",
+      "example_output": "Sum: 11, Product: 0",
+      "hint": "Extract digits repeatedly with N % 10 and N // 10.",
+      "concepts": [
+        "Modulo",
+        "Digits"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-006",
+      "number": 6,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Basic Math & Arithmetic",
+      "title": "Seconds to HH:MM:SS Converter",
+      "difficulty": "Easy",
+      "statement": "Convert a total duration in seconds into zero-padded hours, minutes, and seconds.",
+      "example_input": "3665",
+      "example_output": "01:01:05",
+      "hint": "Divide by 3600 for hours, then modulo 3600 and divide by 60 for minutes.",
+      "concepts": [
+        "Integer Division",
+        "Formatting"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-007",
+      "number": 7,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Basic Math & Arithmetic",
+      "title": "Weighted GPA Calculator",
+      "difficulty": "Medium",
+      "statement": "Given N courses with credits and grade points, compute the exact weighted GPA rounded to 2 decimal places.",
+      "example_input": "[(4,9), (3,8), (2,10)]",
+      "example_output": "8.89",
+      "hint": "Sum(credit * grade) / Sum(credit).",
+      "concepts": [
+        "Weighted Average",
+        "Loops"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-008",
+      "number": 8,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Basic Math & Arithmetic",
+      "title": "Last Digit of Large Power",
+      "difficulty": "Medium",
+      "statement": "Find the last decimal digit of a^b for large integers a and b without computing the full power.",
+      "example_input": "a=7, b=2026",
+      "example_output": "9",
+      "hint": "Last digits cycle with period at most 4; reduce b mod 4 (with 0 -> 4).",
+      "concepts": [
+        "Modular Arithmetic",
+        "Cycles"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-009",
+      "number": 9,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Number Theory Fundamentals",
+      "title": "Reverse an Integer Safely",
+      "difficulty": "Easy",
+      "statement": "Reverse the digits of a signed 32-bit integer, returning 0 if the reversed value overflows signed 32-bit bounds.",
+      "example_input": "-12340",
+      "example_output": "-4321",
+      "hint": "Track sign separately and check bounds before multiplying by 10.",
+      "concepts": [
+        "Overflow",
+        "Digits"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-010",
+      "number": 10,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Number Theory Fundamentals",
+      "title": "Numeric Palindrome Check",
+      "difficulty": "Easy",
+      "statement": "Determine whether an integer reads the same forward and backward without converting it to a string.",
+      "example_input": "12321",
+      "example_output": "true",
+      "hint": "Reverse only half the digits and compare.",
+      "concepts": [
+        "Palindrome",
+        "Digits"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-011",
+      "number": 11,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Number Theory Fundamentals",
+      "title": "All Divisors in Sorted Order",
+      "difficulty": "Easy",
+      "statement": "Print every positive divisor of N in ascending order in O(sqrt(N)) time.",
+      "example_input": "36",
+      "example_output": "[1, 2, 3, 4, 6, 9, 12, 18, 36]",
+      "hint": "Collect i and N//i up to sqrt(N), avoiding duplicates when i*i == N.",
+      "concepts": [
+        "Divisors",
+        "Square Root"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-012",
+      "number": 12,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Number Theory Fundamentals",
+      "title": "Euclidean GCD & LCM",
+      "difficulty": "Easy",
+      "statement": "Compute both the Greatest Common Divisor and Least Common Multiple of two positive integers.",
+      "example_input": "48 18",
+      "example_output": "GCD: 6, LCM: 144",
+      "hint": "Use gcd(a, b) = gcd(b, a % b) and lcm = (a // gcd) * b.",
+      "concepts": [
+        "Euclidean Algorithm",
+        "GCD"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-013",
+      "number": 13,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Number Theory Fundamentals",
+      "title": "Primality Test in O(sqrt N)",
+      "difficulty": "Easy",
+      "statement": "Check whether a given integer N is prime using 6k +/- 1 wheel optimization.",
+      "example_input": "97",
+      "example_output": "true",
+      "hint": "Handle N <= 3 and divisibility by 2 or 3, then step by 6.",
+      "concepts": [
+        "Primes",
+        "Optimization"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-014",
+      "number": 14,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Number Theory Fundamentals",
+      "title": "Prime Factorization with Exponents",
+      "difficulty": "Medium",
+      "statement": "Decompose N into its prime factors and their multiplicities.",
+      "example_input": "360",
+      "example_output": "2^3 * 3^2 * 5^1",
+      "hint": "Divide out factor 2, then odd factors up to sqrt(N); any remainder > 1 is prime.",
+      "concepts": [
+        "Factorization",
+        "Primes"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-015",
+      "number": 15,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Number Theory Fundamentals",
+      "title": "Trailing Zeros in N!",
+      "difficulty": "Medium",
+      "statement": "Count the number of trailing zeros in N factorial without computing N!.",
+      "example_input": "100",
+      "example_output": "24",
+      "hint": "Sum floor(N / 5^k) for k = 1, 2, ... while 5^k <= N.",
+      "concepts": [
+        "Factorials",
+        "Legendre"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-016",
+      "number": 16,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Number Theory Fundamentals",
+      "title": "Base-10 to Base-K Converter",
+      "difficulty": "Medium",
+      "statement": "Convert a non-negative base-10 integer into any base K between 2 and 36.",
+      "example_input": "N=255, K=16",
+      "example_output": "FF",
+      "hint": "Map remainders 0..35 to '0'-'9' and 'A'-'Z', then reverse.",
+      "concepts": [
+        "Base Conversion",
+        "Strings"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-017",
+      "number": 17,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Conditionals & Logic",
+      "title": "Leap Year Validator",
+      "difficulty": "Easy",
+      "statement": "Determine if a given calendar year is a Gregorian leap year.",
+      "example_input": "2000",
+      "example_output": "true",
+      "hint": "Divisible by 400, or divisible by 4 and not 100.",
+      "concepts": [
+        "Boolean Logic",
+        "Conditionals"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-018",
+      "number": 18,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Conditionals & Logic",
+      "title": "Triangle Type Classifier",
+      "difficulty": "Easy",
+      "statement": "Given three side lengths, verify triangle inequality and classify as Equilateral, Isosceles, Scalene, or Invalid.",
+      "example_input": "5 5 8",
+      "example_output": "Isosceles",
+      "hint": "Check a + b > c for all pairs first.",
+      "concepts": [
+        "Geometry",
+        "Branching"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-019",
+      "number": 19,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Conditionals & Logic",
+      "title": "Tiered Electricity Bill Calculator",
+      "difficulty": "Easy",
+      "statement": "Calculate total bill across progressive unit slabs (0-100, 101-200, 201-500, >500) plus a fixed meter surcharge.",
+      "example_input": "260",
+      "example_output": "Compute slab-by-slab total",
+      "hint": "Subtract each slab ceiling sequentially rather than applying one flat rate.",
+      "concepts": [
+        "Slabs",
+        "Conditionals"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-020",
+      "number": 20,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Conditionals & Logic",
+      "title": "Quadratic Equation Roots",
+      "difficulty": "Easy",
+      "statement": "Given coefficients a, b, c, classify and compute real or complex roots of ax^2 + bx + c = 0.",
+      "example_input": "1 -5 6",
+      "example_output": "Real & Distinct: 3.00, 2.00",
+      "hint": "Inspect discriminant D = b^2 - 4ac.",
+      "concepts": [
+        "Discriminant",
+        "Math"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-021",
+      "number": 21,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Conditionals & Logic",
+      "title": "Quadrant & Axis Locator",
+      "difficulty": "Easy",
+      "statement": "Given coordinates (x, y), report whether the point is at the Origin, on an Axis, or in Quadrant I-IV.",
+      "example_input": "-3 4",
+      "example_output": "Quadrant II",
+      "hint": "Handle x==0 and y==0 cases before checking signs.",
+      "concepts": [
+        "Coordinates",
+        "Branching"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-022",
+      "number": 22,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Conditionals & Logic",
+      "title": "Date Validity & Next Calendar Day",
+      "difficulty": "Medium",
+      "statement": "Given (day, month, year), validate the date (including leap Feb) and output the next calendar date.",
+      "example_input": "28 02 2024",
+      "example_output": "29-02-2024",
+      "hint": "Store month day counts in an array and adjust February for leap years.",
+      "concepts": [
+        "Calendar Logic",
+        "Edge Cases"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-023",
+      "number": 23,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Conditionals & Logic",
+      "title": "Password Strength Grader",
+      "difficulty": "Medium",
+      "statement": "Score a password as Weak, Moderate, or Strong based on length, uppercase, lowercase, digit, and symbol rules.",
+      "example_input": "StudOS#2026",
+      "example_output": "Strong",
+      "hint": "Track each requirement as a boolean flag and count satisfied rules.",
+      "concepts": [
+        "Character Classes",
+        "Validation"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-024",
+      "number": 24,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Conditionals & Logic",
+      "title": "Interval Overlap & Merge Decision",
+      "difficulty": "Medium",
+      "statement": "Given two time intervals [s1, e1] and [s2, e2], determine if they overlap and output their merged range if so.",
+      "example_input": "[9, 12], [11, 15]",
+      "example_output": "Overlap -> [9, 15]",
+      "hint": "Overlap holds iff max(s1, s2) <= min(e1, e2).",
+      "concepts": [
+        "Intervals",
+        "Logic"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-025",
+      "number": 25,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "Multiplication Table Grid",
+      "difficulty": "Easy",
+      "statement": "Print an N x N formatted multiplication grid with aligned columns.",
+      "example_input": "4",
+      "example_output": "1 2 3 4 / 2 4 6 8 / 3 6 9 12 / 4 8 12 16",
+      "hint": "Use nested loops for row i and column j.",
+      "concepts": [
+        "Nested Loops",
+        "Formatting"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-026",
+      "number": 26,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "First N Fibonacci Numbers",
+      "difficulty": "Easy",
+      "statement": "Generate the first N Fibonacci numbers iteratively in O(1) extra space.",
+      "example_input": "7",
+      "example_output": "0 1 1 2 3 5 8",
+      "hint": "Update a, b = b, a + b in each step.",
+      "concepts": [
+        "Iteration",
+        "Sequences"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-027",
+      "number": 27,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "Sum of Alternating Harmonic Series",
+      "difficulty": "Easy",
+      "statement": "Compute 1 - 1/2 + 1/3 - 1/4 + ... +/- 1/N rounded to 4 decimal places.",
+      "example_input": "5",
+      "example_output": "0.7833",
+      "hint": "Flip a sign variable (+1 / -1) each iteration.",
+      "concepts": [
+        "Series",
+        "Loops"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-028",
+      "number": 28,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "Right-Angled Star & Number Triangles",
+      "difficulty": "Easy",
+      "statement": "Print a right-angled triangle of height N where row i prints numbers 1..i.",
+      "example_input": "4",
+      "example_output": "1 / 12 / 123 / 1234",
+      "hint": "Outer loop i from 1..N, inner loop j from 1..i.",
+      "concepts": [
+        "Patterns",
+        "Loops"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-029",
+      "number": 29,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "Centered Star Pyramid",
+      "difficulty": "Easy",
+      "statement": "Print a symmetric star pyramid of height N using spaces and odd star counts.",
+      "example_input": "4",
+      "example_output": "   * /  *** / ***** / *******",
+      "hint": "Row i has (N - i) leading spaces and (2*i - 1) stars.",
+      "concepts": [
+        "Symmetry",
+        "Patterns"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-030",
+      "number": 30,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "Hollow Rectangle Frame",
+      "difficulty": "Easy",
+      "statement": "Print an R x C rectangle made of '*' on the border and spaces inside.",
+      "example_input": "4 6",
+      "example_output": "****** / *    * / *    * / ******",
+      "hint": "Print '*' when r in {0, R-1} or c in {0, C-1}.",
+      "concepts": [
+        "Boundary Conditions",
+        "Patterns"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-031",
+      "number": 31,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "Floyd's Continuous Number Triangle",
+      "difficulty": "Easy",
+      "statement": "Print N rows where consecutive integers increment continuously across rows.",
+      "example_input": "4",
+      "example_output": "1 / 2 3 / 4 5 6 / 7 8 9 10",
+      "hint": "Maintain a single running counter outside both loops.",
+      "concepts": [
+        "Counters",
+        "Patterns"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-032",
+      "number": 32,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "Menu-Driven Calculator Loop (while + break)",
+      "difficulty": "Medium",
+      "statement": "Process commands (+, -, *, /, EXIT) in a loop, skipping invalid operators with continue and stopping on EXIT with break.",
+      "example_input": "+ 4 5, ? 1 2, EXIT",
+      "example_output": "9",
+      "hint": "Demonstrate explicit while-True, continue, and break control flow.",
+      "concepts": [
+        "While Loop",
+        "Control Flow"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-033",
+      "number": 33,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "Diamond Pattern of Height 2N-1",
+      "difficulty": "Medium",
+      "statement": "Print a full centered diamond with N rows expanding and N-1 rows contracting.",
+      "example_input": "3",
+      "example_output": "  * / *** / ***** / *** /  *",
+      "hint": "Mirror the top pyramid loop for the lower half.",
+      "concepts": [
+        "Patterns",
+        "Symmetry"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-034",
+      "number": 34,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Loops & Patterns",
+      "title": "Collatz Stopping Time Explorer",
+      "difficulty": "Medium",
+      "statement": "Given N, simulate N -> N/2 (even) or 3N+1 (odd) until reaching 1, returning total steps and peak value reached.",
+      "example_input": "6",
+      "example_output": "Steps: 8, Peak: 16",
+      "hint": "Use a while loop until N == 1 and track max_val.",
+      "concepts": [
+        "While Loop",
+        "Simulation"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-035",
+      "number": 35,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Strings",
+      "title": "Vowel, Consonant & Digit Counter",
+      "difficulty": "Easy",
+      "statement": "Count vowels, consonants, digits, and whitespace characters in a given sentence.",
+      "example_input": "Student OS 2026!",
+      "example_output": "V:3 C:6 D:4 S:2",
+      "hint": "Normalize to lowercase and classify each character.",
+      "concepts": [
+        "Char Inspection",
+        "Loops"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-036",
+      "number": 36,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Strings",
+      "title": "Word-by-Word Reversal",
+      "difficulty": "Easy",
+      "statement": "Reverse the order of words in a string while trimming extra spaces between words.",
+      "example_input": "  build   real   skills  ",
+      "example_output": "skills real build",
+      "hint": "Split on whitespace, reverse list, and join with a single space.",
+      "concepts": [
+        "Tokenization",
+        "Strings"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-037",
+      "number": 37,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Strings",
+      "title": "Case-Insensitive Alphanumeric Palindrome",
+      "difficulty": "Easy",
+      "statement": "Check if a sentence is a palindrome ignoring punctuation, spaces, and letter casing.",
+      "example_input": "A man, a plan, a canal: Panama",
+      "example_output": "true",
+      "hint": "Use two pointers skipping non-alphanumeric characters.",
+      "concepts": [
+        "Two Pointers",
+        "Strings"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-038",
+      "number": 38,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Strings",
+      "title": "Anagram Checker via Frequency Array",
+      "difficulty": "Easy",
+      "statement": "Determine if two lowercase strings are anagrams in O(N) time and O(1) space.",
+      "example_input": "listen, silent",
+      "example_output": "true",
+      "hint": "Increment counts for s1 and decrement for s2 in a 26-slot array.",
+      "concepts": [
+        "Frequency Counting",
+        "Strings"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-039",
+      "number": 39,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Strings",
+      "title": "Run-Length Encoding (Compression)",
+      "difficulty": "Medium",
+      "statement": "Compress consecutive identical characters as <char><count>, returning the original string if compression isn't shorter.",
+      "example_input": "aaabbcdddd",
+      "example_output": "a3b2c1d4",
+      "hint": "Walk with a run counter and flush on character change.",
+      "concepts": [
+        "Compression",
+        "Two Pointers"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-040",
+      "number": 40,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Strings",
+      "title": "First Non-Repeating Character",
+      "difficulty": "Medium",
+      "statement": "Return the index of the first character in a string that appears exactly once, or -1 if none.",
+      "example_input": "abacabad",
+      "example_output": "3",
+      "hint": "Pass 1 counts frequencies; Pass 2 finds the first char with count == 1.",
+      "concepts": [
+        "Hashing",
+        "Strings"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-041",
+      "number": 41,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Strings",
+      "title": "Longest Common Prefix",
+      "difficulty": "Medium",
+      "statement": "Find the longest common prefix shared among an array of strings.",
+      "example_input": "['flower', 'flow', 'flight']",
+      "example_output": "fl",
+      "hint": "Shrink the candidate prefix until every string starts with it.",
+      "concepts": [
+        "Strings",
+        "Scanning"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-042",
+      "number": 42,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Strings",
+      "title": "Caesar Cipher Encoder & Decoder",
+      "difficulty": "Medium",
+      "statement": "Shift alphabetic characters by K positions (wrapping A-Z and a-z) while preserving punctuation and spaces.",
+      "example_input": "Hello-World!, K=3",
+      "example_output": "Khoor-Zruog!",
+      "hint": "Use (ord(ch) - base + K) % 26 + base.",
+      "concepts": [
+        "ASCII",
+        "Modular Arithmetic"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-043",
+      "number": 43,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Arrays & Data Operations",
+      "title": "Second Largest Distinct Element",
+      "difficulty": "Easy",
+      "statement": "Find the second largest unique value in an array in a single pass, or return -1 if fewer than 2 unique values exist.",
+      "example_input": "[12, 35, 1, 10, 34, 35]",
+      "example_output": "34",
+      "hint": "Track first_max and second_max carefully ignoring duplicates.",
+      "concepts": [
+        "Single Pass",
+        "Arrays"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-044",
+      "number": 44,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Arrays & Data Operations",
+      "title": "In-Place Array Left Rotation by K",
+      "difficulty": "Easy",
+      "statement": "Rotate an array left by K positions in O(N) time and O(1) extra space.",
+      "example_input": "[1,2,3,4,5], K=2",
+      "example_output": "[3,4,5,1,2]",
+      "hint": "Reduce K %= N, then reverse [0..K-1], [K..N-1], and [0..N-1].",
+      "concepts": [
+        "Reversal Trick",
+        "In-Place"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-045",
+      "number": 45,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Arrays & Data Operations",
+      "title": "Move All Zeros to End Preserving Order",
+      "difficulty": "Easy",
+      "statement": "Shift every 0 to the end of the array while maintaining the relative order of non-zero elements.",
+      "example_input": "[0, 1, 0, 3, 12]",
+      "example_output": "[1, 3, 12, 0, 0]",
+      "hint": "Maintain a write index for non-zero elements and swap.",
+      "concepts": [
+        "Two Pointers",
+        "Arrays"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-046",
+      "number": 46,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Arrays & Data Operations",
+      "title": "Remove Duplicates from Sorted Array",
+      "difficulty": "Easy",
+      "statement": "Deduplicate a sorted array in place and return the new logical length.",
+      "example_input": "[1,1,2,2,2,3,4,4]",
+      "example_output": "4 -> [1,2,3,4]",
+      "hint": "Advance slow pointer only when nums[fast] != nums[slow].",
+      "concepts": [
+        "Two Pointers",
+        "Sorted Arrays"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-047",
+      "number": 47,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Arrays & Data Operations",
+      "title": "Missing Number in 1..N",
+      "difficulty": "Easy",
+      "statement": "Given N-1 distinct integers from 1..N, find the single missing integer in O(N) time and O(1) space.",
+      "example_input": "[1, 2, 4, 5, 6]",
+      "example_output": "3",
+      "hint": "Compare N*(N+1)//2 with actual sum (or XOR all indices and values).",
+      "concepts": [
+        "Math Trick",
+        "XOR"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-048",
+      "number": 48,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Arrays & Data Operations",
+      "title": "Prefix Sum Range Query Engine",
+      "difficulty": "Medium",
+      "statement": "Preprocess an array so any range sum query [L, R] answers in O(1) time.",
+      "example_input": "arr=[2,4,6,8,10], Q=(1,3)",
+      "example_output": "18",
+      "hint": "Build pref[i+1] = pref[i] + arr[i]; answer = pref[R+1] - pref[L].",
+      "concepts": [
+        "Prefix Sums",
+        "Preprocessing"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-049",
+      "number": 49,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Arrays & Data Operations",
+      "title": "Maximum Subarray Sum (Kadane's Algorithm)",
+      "difficulty": "Medium",
+      "statement": "Find the contiguous subarray with the maximum possible sum (handles all-negative arrays).",
+      "example_input": "[-2,1,-3,4,-1,2,1,-5,4]",
+      "example_output": "6",
+      "hint": "cur = max(x, cur + x); best = max(best, cur).",
+      "concepts": [
+        "Kadane",
+        "Arrays"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-050",
+      "number": 50,
+      "sprint": 1,
+      "sprint_title": "Sprint 1 - Coding Foundations",
+      "topic": "Arrays & Data Operations",
+      "title": "Merge Two Sorted Arrays Without Extra Space",
+      "difficulty": "Medium",
+      "statement": "Merge two sorted lists of sizes M and N into a single sorted sequence cleanly.",
+      "example_input": "[1,3,5], [2,4,6]",
+      "example_output": "[1,2,3,4,5,6]",
+      "hint": "Use two pointers from front (or back if merging into a padded buffer).",
+      "concepts": [
+        "Two Pointers",
+        "Merging"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-051",
+      "number": 51,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Sieve & Prime Algorithms",
+      "title": "Sieve of Eratosthenes up to N",
+      "difficulty": "Easy",
+      "statement": "Generate all prime numbers <= N in O(N log log N) time.",
+      "example_input": "30",
+      "example_output": "[2,3,5,7,11,13,17,19,23,29]",
+      "hint": "Mark multiples starting from p*p for each unmarked p <= sqrt(N).",
+      "concepts": [
+        "Sieve",
+        "Primes"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-052",
+      "number": 52,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Sieve & Prime Algorithms",
+      "title": "Segmented Sieve for Range [L, R]",
+      "difficulty": "Medium",
+      "statement": "List all primes in [L, R] where R <= 10^12 and R - L <= 10^5.",
+      "example_input": "L=100, R=130",
+      "example_output": "[101,103,107,109,113,127]",
+      "hint": "Sieve base primes up to sqrt(R), then mark multiples inside [L, R].",
+      "concepts": [
+        "Segmented Sieve",
+        "Primes"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-053",
+      "number": 53,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Sieve & Prime Algorithms",
+      "title": "Smallest Prime Factor (SPF) Array",
+      "difficulty": "Medium",
+      "statement": "Precompute SPF up to N to factorize Q numbers in O(log X) per query.",
+      "example_input": "N=50, query=36",
+      "example_output": "[2, 2, 3, 3]",
+      "hint": "During sieve, record spf[m] = p if spf[m] == m.",
+      "concepts": [
+        "SPF",
+        "Fast Factorization"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-054",
+      "number": 54,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Sieve & Prime Algorithms",
+      "title": "Count & Sum of Divisors via Prime Powers",
+      "difficulty": "Medium",
+      "statement": "Using prime factorization p1^e1 * p2^e2..., compute total divisor count and divisor sum.",
+      "example_input": "28",
+      "example_output": "Count: 6, Sum: 56",
+      "hint": "Count = prod(ei + 1); Sum = prod((pi^(ei+1)-1)/(pi-1)).",
+      "concepts": [
+        "Divisor Functions",
+        "Number Theory"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-055",
+      "number": 55,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Sieve & Prime Algorithms",
+      "title": "Twin Primes & Prime Gaps in Range",
+      "difficulty": "Easy",
+      "statement": "Find all twin prime pairs (p, p+2) and the largest gap between consecutive primes <= N.",
+      "example_input": "50",
+      "example_output": "Twins: (3,5),(5,7),(11,13),(17,19),(29,31),(41,43); MaxGap: 6",
+      "hint": "Run Sieve of Eratosthenes and scan adjacent primes.",
+      "concepts": [
+        "Sieve",
+        "Prime Gaps"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-056",
+      "number": 56,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Sieve & Prime Algorithms",
+      "title": "Goldbach's Conjecture Partition",
+      "difficulty": "Medium",
+      "statement": "Given an even integer N > 2, find a prime pair (p, q) such that p + q = N with minimal p.",
+      "example_input": "28",
+      "example_output": "5 + 23",
+      "hint": "Precompute primes with a sieve and test the first p where N - p is prime.",
+      "concepts": [
+        "Goldbach",
+        "Sieve"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-057",
+      "number": 57,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Sieve & Prime Algorithms",
+      "title": "Euler's Totient Function phi(N)",
+      "difficulty": "Medium",
+      "statement": "Compute the count of integers in 1..N coprime to N.",
+      "example_input": "36",
+      "example_output": "12",
+      "hint": "Start with res = N; for each prime factor p of N, res -= res // p.",
+      "concepts": [
+        "Totient",
+        "Number Theory"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-058",
+      "number": 58,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Sieve & Prime Algorithms",
+      "title": "Fast Modular Exponentiation (Binary Power)",
+      "difficulty": "Medium",
+      "statement": "Compute (a^b) mod M in O(log b) time for huge exponents.",
+      "example_input": "a=3, b=200, M=1000000007",
+      "example_output": "362609215",
+      "hint": "Square base mod M and multiply into result whenever the current bit of b is 1.",
+      "concepts": [
+        "Binary Exponentiation",
+        "Modular Math"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-059",
+      "number": 59,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Combinatorics & Math Series",
+      "title": "Pascal's Triangle Generator",
+      "difficulty": "Easy",
+      "statement": "Generate the first N rows of Pascal's Triangle.",
+      "example_input": "5",
+      "example_output": "[[1],[1,1],[1,2,1],[1,3,3,1],[1,4,6,4,1]]",
+      "hint": "Each interior element equals prev[j-1] + prev[j].",
+      "concepts": [
+        "Binomial",
+        "DP"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-060",
+      "number": 60,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Combinatorics & Math Series",
+      "title": "nCr Modulo Prime (Fermat's Little Theorem)",
+      "difficulty": "Medium",
+      "statement": "Precompute factorials and modular inverse factorials to answer nCr mod 10^9+7 in O(1).",
+      "example_input": "n=10, r=3",
+      "example_output": "120",
+      "hint": "inv_fact[n] = pow(fact[n], M-2, M), then walk backward.",
+      "concepts": [
+        "Combinatorics",
+        "Modular Inverse"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-061",
+      "number": 61,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Combinatorics & Math Series",
+      "title": "Catalan Numbers Sequence",
+      "difficulty": "Medium",
+      "statement": "Compute the N-th Catalan number (counting valid parentheses strings of N pairs).",
+      "example_input": "5",
+      "example_output": "42",
+      "hint": "C_n = (1/(n+1)) * C(2n, n) or DP sum C_i * C_{n-1-i}.",
+      "concepts": [
+        "Catalan",
+        "Combinatorics"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-062",
+      "number": 62,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Combinatorics & Math Series",
+      "title": "Derangements Count (!N)",
+      "difficulty": "Medium",
+      "statement": "Count permutations of N items where no item remains in its original position.",
+      "example_input": "4",
+      "example_output": "9",
+      "hint": "Recurrence: D(n) = (n - 1) * (D(n-1) + D(n-2)), D(0)=1, D(1)=0.",
+      "concepts": [
+        "Derangements",
+        "Recurrence"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-063",
+      "number": 63,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Combinatorics & Math Series",
+      "title": "Inclusion-Exclusion: Multiples Counter",
+      "difficulty": "Medium",
+      "statement": "Count integers in 1..N divisible by at least one of three given integers a, b, c.",
+      "example_input": "N=100, a=2, b=3, c=5",
+      "example_output": "74",
+      "hint": "Add singles, subtract pairwise LCM counts, add triple LCM count.",
+      "concepts": [
+        "Inclusion-Exclusion",
+        "LCM"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-064",
+      "number": 64,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Combinatorics & Math Series",
+      "title": "Arithmetic & Geometric Progression Analyzer",
+      "difficulty": "Easy",
+      "statement": "Given first term, ratio/diff, and N, compute the N-th term and sum of AP and GP series.",
+      "example_input": "AP: a=3, d=4, n=5",
+      "example_output": "Nth: 19, Sum: 55",
+      "hint": "Use closed-form formulas to run in O(1).",
+      "concepts": [
+        "Series",
+        "Formulas"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-065",
+      "number": 65,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Combinatorics & Math Series",
+      "title": "Stars and Bars Distribution Counter",
+      "difficulty": "Medium",
+      "statement": "Count ways to distribute K identical items into N distinct boxes (with optional minimum 1 per box).",
+      "example_input": "K=5, N=3",
+      "example_output": "21 (non-negative), 6 (positive)",
+      "hint": "Apply C(K + N - 1, N - 1) and C(K - 1, N - 1).",
+      "concepts": [
+        "Combinatorics",
+        "Stars and Bars"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-066",
+      "number": 66,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Combinatorics & Math Series",
+      "title": "Extended Euclidean & Modular Inverse",
+      "difficulty": "Hard",
+      "statement": "Solve ax + by = gcd(a, b) and compute the modular inverse of a mod m when m is not prime.",
+      "example_input": "a=3, m=11",
+      "example_output": "Inverse: 4",
+      "hint": "Back-substitute remainders in extended_gcd; inverse exists iff gcd(a, m) == 1.",
+      "concepts": [
+        "Extended GCD",
+        "Modular Inverse"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-067",
+      "number": 67,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Bit Manipulation",
+      "title": "Set, Clear, Toggle & Check K-th Bit",
+      "difficulty": "Easy",
+      "statement": "Implement all four bit operations on an integer N at 0-based bit position K.",
+      "example_input": "N=10 (1010), K=2",
+      "example_output": "Check:0 Set:14 Clear:10 Toggle:14",
+      "hint": "Use bitmask (1 << K) with &, |, ~, and ^.",
+      "concepts": [
+        "Bitmasks",
+        "Bitwise"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-068",
+      "number": 68,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Bit Manipulation",
+      "title": "Power of Two & Power of Four Check",
+      "difficulty": "Easy",
+      "statement": "Determine in O(1) bitwise time whether N is a power of 2 and whether it is a power of 4.",
+      "example_input": "64",
+      "example_output": "Pow2: true, Pow4: true",
+      "hint": "Pow2: N > 0 and (N & (N - 1)) == 0; Pow4 also satisfies (N & 0x55555555) != 0.",
+      "concepts": [
+        "Bit Tricks",
+        "Powers"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-069",
+      "number": 69,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Bit Manipulation",
+      "title": "Brian Kernighan Set-Bit Counter",
+      "difficulty": "Easy",
+      "statement": "Count the number of 1-bits (Hamming weight) in N in O(set bits) time.",
+      "example_input": "29 (11101)",
+      "example_output": "4",
+      "hint": "Repeatedly clear lowest set bit via N &= (N - 1).",
+      "concepts": [
+        "Kernighan",
+        "Hamming Weight"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-070",
+      "number": 70,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Bit Manipulation",
+      "title": "Single Unique Number via XOR",
+      "difficulty": "Easy",
+      "statement": "In an array where every element appears twice except one, find the unique element in O(1) space.",
+      "example_input": "[4, 1, 2, 1, 2]",
+      "example_output": "4",
+      "hint": "XOR all elements; pairs cancel because x ^ x == 0.",
+      "concepts": [
+        "XOR",
+        "Arrays"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-071",
+      "number": 71,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Bit Manipulation",
+      "title": "Two Unique Numbers via Separating Bit",
+      "difficulty": "Medium",
+      "statement": "Every element appears twice except two distinct numbers; find both in O(N) time and O(1) space.",
+      "example_input": "[1, 2, 1, 3, 2, 5]",
+      "example_output": "[3, 5]",
+      "hint": "XOR all to get a^b, isolate rightmost set bit (xor & -xor), and partition.",
+      "concepts": [
+        "XOR Partition",
+        "Bitwise"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-072",
+      "number": 72,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Bit Manipulation",
+      "title": "Bitmask Power Set Generator",
+      "difficulty": "Medium",
+      "statement": "Generate all 2^N subsets of a set of N elements iteratively using integer bitmasks.",
+      "example_input": "[1, 2, 3]",
+      "example_output": "[[],[1],[2],[1,2],[3],[1,3],[2,3],[1,2,3]]",
+      "hint": "Loop mask from 0 to (1 << N) - 1 and include arr[i] if (mask >> i) & 1.",
+      "concepts": [
+        "Bitmasks",
+        "Subsets"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-073",
+      "number": 73,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Geometry & Applied Math",
+      "title": "Collinearity of Three Points",
+      "difficulty": "Easy",
+      "statement": "Check if three 2D points lie on the same straight line using integer cross product (no floating-point division).",
+      "example_input": "(0,0), (2,2), (5,5)",
+      "example_output": "true",
+      "hint": "Check (y2 - y1)*(x3 - x2) == (y3 - y2)*(x2 - x1).",
+      "concepts": [
+        "Cross Product",
+        "Geometry"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-074",
+      "number": 74,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Geometry & Applied Math",
+      "title": "Orientation & Line Segment Intersection",
+      "difficulty": "Medium",
+      "statement": "Determine whether two closed 2D line segments AB and CD intersect, including collinear overlap.",
+      "example_input": "A(0,0)-B(4,4), C(0,4)-D(4,0)",
+      "example_output": "true",
+      "hint": "Compare orientation signs of triplets and handle collinear bounding-box checks.",
+      "concepts": [
+        "Orientation",
+        "Segments"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-075",
+      "number": 75,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Geometry & Applied Math",
+      "title": "Polygon Area via Shoelace Formula",
+      "difficulty": "Medium",
+      "statement": "Compute the exact area of a simple N-vertex polygon given vertices in order.",
+      "example_input": "[(0,0),(4,0),(4,3),(0,3)]",
+      "example_output": "12.0",
+      "hint": "Area = 0.5 * |sum(x_i * y_{i+1} - x_{i+1} * y_i)|.",
+      "concepts": [
+        "Shoelace",
+        "Polygons"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-076",
+      "number": 76,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Geometry & Applied Math",
+      "title": "Point Inside Triangle Test",
+      "difficulty": "Medium",
+      "statement": "Determine whether point P lies inside or on the boundary of triangle ABC.",
+      "example_input": "A(0,0),B(6,0),C(0,6), P(2,2)",
+      "example_output": "true",
+      "hint": "Verify Area(ABC) == Area(PAB) + Area(PBC) + Area(PCA).",
+      "concepts": [
+        "Area Test",
+        "Geometry"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-077",
+      "number": 77,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Geometry & Applied Math",
+      "title": "Circle-Circle Overlap Classifier",
+      "difficulty": "Easy",
+      "statement": "Given two circles (x1, y1, r1) and (x2, y2, r2), classify as Separate, Tangent, Intersecting, or Contained.",
+      "example_input": "(0,0,5), (8,0,3)",
+      "example_output": "Externally Tangent",
+      "hint": "Compare squared center distance d^2 against (r1+r2)^2 and (r1-r2)^2.",
+      "concepts": [
+        "Circles",
+        "Distance"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-078",
+      "number": 78,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Geometry & Applied Math",
+      "title": "Rectangle Intersection Area",
+      "difficulty": "Easy",
+      "statement": "Find the overlapping area of two axis-aligned rectangles given their bottom-left and top-right corners.",
+      "example_input": "[0,0,4,4] & [2,2,6,6]",
+      "example_output": "4",
+      "hint": "overlap_w = max(0, min(x2,x4) - max(x1,x3)).",
+      "concepts": [
+        "Axis-Aligned",
+        "Geometry"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-079",
+      "number": 79,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Geometry & Applied Math",
+      "title": "Lattice Points on a Segment (Pick's Prep)",
+      "difficulty": "Medium",
+      "statement": "Count integer-coordinate points lying strictly on the segment between (x1, y1) and (x2, y2).",
+      "example_input": "(0,0) to (6,4)",
+      "example_output": "3 (including endpoints)",
+      "hint": "Total integer points = gcd(|x2-x1|, |y2-y1|) + 1.",
+      "concepts": [
+        "GCD",
+        "Lattice Geometry"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-080",
+      "number": 80,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Geometry & Applied Math",
+      "title": "Clock Angle Calculator",
+      "difficulty": "Easy",
+      "statement": "Compute the smaller angle in degrees between the hour and minute hands at HH:MM.",
+      "example_input": "03:30",
+      "example_output": "75.0",
+      "hint": "hour_deg = (H%12)*30 + M*0.5; min_deg = M*6; take min(diff, 360-diff).",
+      "concepts": [
+        "Applied Math",
+        "Angles"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-081",
+      "number": 81,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Advanced Pattern Printing",
+      "title": "Hollow Diamond Star Frame",
+      "difficulty": "Easy",
+      "statement": "Print a hollow diamond of size N where only the outer diagonals contain '*'.",
+      "example_input": "4",
+      "example_output": "Hollow 7-row diamond",
+      "hint": "Print '*' only at the first and last position of each row's active width.",
+      "concepts": [
+        "Patterns",
+        "Boundaries"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-082",
+      "number": 82,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Advanced Pattern Printing",
+      "title": "Butterfly Wing Pattern",
+      "difficulty": "Easy",
+      "statement": "Print a symmetric 2N-row butterfly pattern with stars on both edges and shrinking/growing center gaps.",
+      "example_input": "4",
+      "example_output": "8-row butterfly",
+      "hint": "Row i has i stars, 2*(N-i) spaces, and i stars.",
+      "concepts": [
+        "Symmetry",
+        "Patterns"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-083",
+      "number": 83,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Advanced Pattern Printing",
+      "title": "Hourglass / Sandglass Pattern",
+      "difficulty": "Easy",
+      "statement": "Print an inverted pyramid directly above an upright pyramid sharing the center tip.",
+      "example_input": "4",
+      "example_output": "7-row hourglass",
+      "hint": "Contract width from 2N-1 down to 1, then expand back to 2N-1.",
+      "concepts": [
+        "Patterns",
+        "Loops"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-084",
+      "number": 84,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Advanced Pattern Printing",
+      "title": "Palindromic Number Pyramid",
+      "difficulty": "Easy",
+      "statement": "Print N rows where row i displays i down to 1 and back up to i, centered.",
+      "example_input": "4",
+      "example_output": "   1 /  212 / 32123 / 4321234",
+      "hint": "Three inner loops: leading spaces, descending i..1, ascending 2..i.",
+      "concepts": [
+        "Palindromes",
+        "Patterns"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-085",
+      "number": 85,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Advanced Pattern Printing",
+      "title": "Binary Checkerboard Triangle",
+      "difficulty": "Easy",
+      "statement": "Print an N-row triangle alternating 1 and 0 based on (row + col) parity.",
+      "example_input": "4",
+      "example_output": "1 / 01 / 101 / 0101",
+      "hint": "Print (i + j + 1) % 2.",
+      "concepts": [
+        "Parity",
+        "Patterns"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-086",
+      "number": 86,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Advanced Pattern Printing",
+      "title": "Pascal's Formatted Pyramid",
+      "difficulty": "Medium",
+      "statement": "Print Pascal's Triangle centered with clean spacing using binomial updates per row.",
+      "example_input": "5",
+      "example_output": "Centered Pascal rows",
+      "hint": "Compute val = val * (i - j) // (j + 1) on the fly.",
+      "concepts": [
+        "Binomial",
+        "Patterns"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-087",
+      "number": 87,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Advanced Pattern Printing",
+      "title": "Alphabet Hourglass (A-Z)",
+      "difficulty": "Medium",
+      "statement": "Print an alphabet diamond/hourglass ascending from 'A' to the row peak and descending back to 'A'.",
+      "example_input": "4",
+      "example_output": "A / ABA / ABCBA / ABCDCBA",
+      "hint": "Convert index k to chr(ord('A') + k).",
+      "concepts": [
+        "ASCII",
+        "Patterns"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-088",
+      "number": 88,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Advanced Pattern Printing",
+      "title": "Concentric Number Square",
+      "difficulty": "Medium",
+      "statement": "Print a (2N-1) x (2N-1) square where the outermost ring is N and the center is 1.",
+      "example_input": "3",
+      "example_output": "33333 / 32223 / 32123 / 32223 / 33333",
+      "hint": "Cell (r, c) = N - min(r, c, size-1-r, size-1-c).",
+      "concepts": [
+        "Distance to Edge",
+        "2D Math"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-089",
+      "number": 89,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Armstrong (Narcissistic) Number Finder",
+      "difficulty": "Easy",
+      "statement": "Check if an integer equals the sum of its digits each raised to the number of digits; list all in [1, N].",
+      "example_input": "153",
+      "example_output": "true (1^3+5^3+3^3=153)",
+      "hint": "Count digits d first, then accumulate digit**d.",
+      "concepts": [
+        "Digits",
+        "Powers"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-090",
+      "number": 90,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Perfect, Abundant & Deficient Classifier",
+      "difficulty": "Easy",
+      "statement": "Compare the sum of proper divisors of N against N to classify it.",
+      "example_input": "28",
+      "example_output": "Perfect",
+      "hint": "Sum divisors in O(sqrt N) excluding N itself.",
+      "concepts": [
+        "Divisors",
+        "Classification"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-091",
+      "number": 91,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Strong (Krishnamurthy) Number",
+      "difficulty": "Easy",
+      "statement": "Check if N equals the sum of factorials of its digits.",
+      "example_input": "145",
+      "example_output": "true (1!+4!+5!=145)",
+      "hint": "Precompute factorials 0!..9! in a 10-element lookup table.",
+      "concepts": [
+        "Factorials",
+        "Digits"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-092",
+      "number": 92,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Harshad (Niven) Number",
+      "difficulty": "Easy",
+      "statement": "Determine if N is divisible by the sum of its decimal digits.",
+      "example_input": "18",
+      "example_output": "true (18 % 9 == 0)",
+      "hint": "Compute digit sum and test N % digit_sum == 0.",
+      "concepts": [
+        "Digits",
+        "Divisibility"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-093",
+      "number": 93,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Automorphic Number Check",
+      "difficulty": "Easy",
+      "statement": "Check whether N^2 ends with the exact digits of N.",
+      "example_input": "76",
+      "example_output": "true (76^2 = 5776)",
+      "hint": "Compare (N * N) % (10 ** len(str(N))) == N.",
+      "concepts": [
+        "Modular Math",
+        "Digits"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-094",
+      "number": 94,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Happy Number (Floyd Cycle Detection)",
+      "difficulty": "Medium",
+      "statement": "Repeatedly replace N with the sum of squares of its digits; determine if it reaches 1 or loops forever.",
+      "example_input": "19",
+      "example_output": "true",
+      "hint": "Use slow/fast pointers (or a seen set) to detect cycles.",
+      "concepts": [
+        "Cycle Detection",
+        "Digits"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-095",
+      "number": 95,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Neon & Spy Number Checker",
+      "difficulty": "Easy",
+      "statement": "Verify if N is a Neon number (digit_sum(N^2) == N) and/or a Spy number (digit_sum(N) == digit_product(N)).",
+      "example_input": "9, 1124",
+      "example_output": "9: Neon, 1124: Spy",
+      "hint": "Reuse digit sum and digit product helpers.",
+      "concepts": [
+        "Digits",
+        "Properties"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-096",
+      "number": 96,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Kaprekar Number Detector",
+      "difficulty": "Medium",
+      "statement": "Check if N^2 can be split into two parts (right part non-zero) that sum back to N.",
+      "example_input": "45",
+      "example_output": "true (45^2=2025 -> 20+25=45)",
+      "hint": "Try splitting N^2 at powers of 10 from 10 up to N^2.",
+      "concepts": [
+        "Digits",
+        "Splitting"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-097",
+      "number": 97,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Amicable Number Pairs up to N",
+      "difficulty": "Medium",
+      "statement": "Find all distinct pairs (a, b) <= N where proper_div_sum(a) == b and proper_div_sum(b) == a.",
+      "example_input": "1000",
+      "example_output": "(220, 284)",
+      "hint": "Precompute proper divisor sums via a sieve-like loop.",
+      "concepts": [
+        "Divisor Sieve",
+        "Pairs"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-098",
+      "number": 98,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Ugly Number (Factors 2, 3, 5 Only)",
+      "difficulty": "Medium",
+      "statement": "Check if a positive integer has no prime factors other than 2, 3, and 5; also find the N-th Ugly Number.",
+      "example_input": "N=10",
+      "example_output": "12",
+      "hint": "Use 3 pointers (i2, i3, i5) on a DP array to generate ugly numbers in O(N).",
+      "concepts": [
+        "Three Pointers",
+        "DP"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-099",
+      "number": 99,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Look-and-Say Sequence",
+      "difficulty": "Medium",
+      "statement": "Generate the N-th term of the Look-and-Say sequence starting from '1'.",
+      "example_input": "5",
+      "example_output": "111221",
+      "hint": "Apply run-length encoding to the previous term N-1 times.",
+      "concepts": [
+        "Strings",
+        "Simulation"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-100",
+      "number": 100,
+      "sprint": 2,
+      "sprint_title": "Sprint 2 - Number Theory & Mathematical Algorithms",
+      "topic": "Special Numbers & Sequences",
+      "title": "Tribonacci & Lucas Numbers",
+      "difficulty": "Easy",
+      "statement": "Compute the N-th Tribonacci (sum of last 3) and N-th Lucas (starts 2, 1) numbers iteratively.",
+      "example_input": "N=6",
+      "example_output": "Trib: 7, Lucas: 18",
+      "hint": "Maintain sliding window variables in O(1) space.",
+      "concepts": [
+        "Recurrences",
+        "Iteration"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-101",
+      "number": 101,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "Spiral Matrix Fill (1 to N^2)",
+      "difficulty": "Medium",
+      "statement": "Fill an N x N matrix with numbers 1..N^2 in clockwise spiral order.",
+      "example_input": "3",
+      "example_output": "[[1,2,3],[8,9,4],[7,6,5]]",
+      "hint": "Shrink top, bottom, left, right boundaries after each edge sweep.",
+      "concepts": [
+        "Matrix",
+        "Boundaries"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-102",
+      "number": 102,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "Zig-Zag Diagonal Matrix Traversal",
+      "difficulty": "Medium",
+      "statement": "Fill or traverse an R x C matrix along alternating up-right and down-left diagonals.",
+      "example_input": "3x3",
+      "example_output": "[1,2,4,7,5,3,6,8,9]",
+      "hint": "Group cells by (r + c) and reverse odd diagonals.",
+      "concepts": [
+        "Diagonals",
+        "Matrix"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-103",
+      "number": 103,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "90-Degree In-Place Matrix Rotation",
+      "difficulty": "Medium",
+      "statement": "Rotate an N x N matrix 90 degrees clockwise without allocating a second matrix.",
+      "example_input": "[[1,2],[3,4]]",
+      "example_output": "[[3,1],[4,2]]",
+      "hint": "Transpose across the main diagonal, then reverse every row.",
+      "concepts": [
+        "Transpose",
+        "In-Place"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-104",
+      "number": 104,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "Wave Print (Column-Wise Snake)",
+      "difficulty": "Easy",
+      "statement": "Print an R x C matrix moving down even columns and up odd columns.",
+      "example_input": "3x3",
+      "example_output": "Top-down col 0, bottom-up col 1, top-down col 2",
+      "hint": "Toggle direction on col % 2.",
+      "concepts": [
+        "Matrix",
+        "Traversal"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-105",
+      "number": 105,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "ASCII Sine Wave Plotter",
+      "difficulty": "Medium",
+      "statement": "Render an ASCII wave of given amplitude A and length L across a 2D character canvas.",
+      "example_input": "A=3, L=12",
+      "example_output": "Wave crest/trough grid",
+      "hint": "Map column x to row y via triangle or sine period formula.",
+      "concepts": [
+        "2D Canvas",
+        "Math"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-106",
+      "number": 106,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "Hollow Concentric Squares",
+      "difficulty": "Medium",
+      "statement": "Draw nested hollow square borders separated by 1-cell whitespace gaps.",
+      "example_input": "N=9",
+      "example_output": "Nested square frames",
+      "hint": "Print '#' when min edge distance is even.",
+      "concepts": [
+        "2D Distance",
+        "Patterns"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-107",
+      "number": 107,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "Alphabet Spiral Matrix",
+      "difficulty": "Medium",
+      "statement": "Fill an N x N grid in clockwise spiral order with cycling characters A..Z.",
+      "example_input": "3",
+      "example_output": "A B C / H I D / G F E",
+      "hint": "Use chr(ord('A') + (step % 26)) inside a spiral boundary loop.",
+      "concepts": [
+        "Spiral",
+        "ASCII"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-108",
+      "number": 108,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "X-Cross & Plus Overlay Grid",
+      "difficulty": "Easy",
+      "statement": "Render an odd-sized N x N grid marking both diagonals and center cross with distinct symbols.",
+      "example_input": "5",
+      "example_output": "Symmetric cross/X grid",
+      "hint": "Check r==c, r+c==N-1, r==N//2, c==N//2.",
+      "concepts": [
+        "Matrix",
+        "Conditions"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-109",
+      "number": 109,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "Diamond Grid Inside Bounding Box",
+      "difficulty": "Medium",
+      "statement": "Render an N x N matrix with a centered hollow diamond carved out of a filled background.",
+      "example_input": "7",
+      "example_output": "Framed hollow diamond",
+      "hint": "Use Manhattan distance |r - mid| + |c - mid| <= mid.",
+      "concepts": [
+        "Manhattan Distance",
+        "2D Grid"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-110",
+      "number": 110,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced 2D Pattern Printing",
+      "title": "Sierpinski Triangle (ASCII Fractal)",
+      "difficulty": "Hard",
+      "statement": "Print a Sierpinski triangle of height 2^K using bitwise AND coordinates.",
+      "example_input": "K=3 (height 8)",
+      "example_output": "8-row ASCII fractal",
+      "hint": "A cell (r, c) is filled iff (r & c) == 0 in shifted coordinates.",
+      "concepts": [
+        "Fractals",
+        "Bitwise"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-111",
+      "number": 111,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "Dynamic Array (Mini Vector) Implementation",
+      "difficulty": "Medium",
+      "statement": "Implement a resizable array supporting push, pop, get, set, and automatic 2x capacity growth.",
+      "example_input": "push 1..5",
+      "example_output": "size=5, capacity=8",
+      "hint": "Allocate a doubled buffer when size == capacity and copy elements.",
+      "concepts": [
+        "Amortized O(1)",
+        "Arrays"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-112",
+      "number": 112,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "Stack from Scratch with Min-Tracking",
+      "difficulty": "Easy",
+      "statement": "Build a stack supporting push, pop, top, and getMin() all in O(1) time.",
+      "example_input": "push 5,3,7 -> getMin",
+      "example_output": "3",
+      "hint": "Store (value, current_min) pairs or maintain a parallel min stack.",
+      "concepts": [
+        "Stack",
+        "O(1) Min"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-113",
+      "number": 113,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "Circular Queue (Ring Buffer)",
+      "difficulty": "Medium",
+      "statement": "Implement a fixed-capacity circular queue with enqueue, dequeue, front, and isFull in O(1).",
+      "example_input": "cap=3, enq 1,2,3, deq, enq 4",
+      "example_output": "front=2, rear=4",
+      "hint": "Advance head/tail with (idx + 1) % capacity and track count.",
+      "concepts": [
+        "Queue",
+        "Ring Buffer"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-114",
+      "number": 114,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "Balanced Brackets & Error Position",
+      "difficulty": "Easy",
+      "statement": "Validate nested (), {}, [] strings and report the 1-based index of the first mismatch if invalid.",
+      "example_input": "{[()]}",
+      "example_output": "Valid",
+      "hint": "Push opening brackets onto your stack and match on every closing bracket.",
+      "concepts": [
+        "Stack",
+        "Parsing"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-115",
+      "number": 115,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "Infix to Postfix & RPN Evaluator",
+      "difficulty": "Medium",
+      "statement": "Convert an arithmetic expression with +, -, *, /, () to Reverse Polish Notation and evaluate it.",
+      "example_input": "(3 + 4) * 2 - 5",
+      "example_output": "Postfix: 3 4 + 2 * 5 -, Val: 9",
+      "hint": "Use Shunting-Yard operator precedence with a stack.",
+      "concepts": [
+        "Shunting-Yard",
+        "Stack"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-116",
+      "number": 116,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "Singly Linked List Core Operations",
+      "difficulty": "Medium",
+      "statement": "Implement insert_head, insert_tail, delete_value, reverse_iterative, and find_middle.",
+      "example_input": "1->2->3->4 -> reverse",
+      "example_output": "4->3->2->1",
+      "hint": "Use prev/curr/next pointers to reverse in O(N) time and O(1) space.",
+      "concepts": [
+        "Linked List",
+        "Pointers"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-117",
+      "number": 117,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "Hash Map with Separate Chaining",
+      "difficulty": "Hard",
+      "statement": "Build a key-value hash table with bucket chaining, load-factor resizing, get, put, and delete.",
+      "example_input": "put('a',1), put('b',2)",
+      "example_output": "get('a')=1",
+      "hint": "Hash key % bucket_count and rehash all entries when load > 0.75.",
+      "concepts": [
+        "Hashing",
+        "Buckets"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-118",
+      "number": 118,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "LRU Cache (O(1) Get & Put)",
+      "difficulty": "Hard",
+      "statement": "Design an eviction cache using a hash map + doubly linked list.",
+      "example_input": "cap=2, put(1,1), put(2,2), get(1), put(3,3)",
+      "example_output": "Key 2 evicted",
+      "hint": "Move accessed nodes to head; evict tail when over capacity.",
+      "concepts": [
+        "Doubly Linked List",
+        "Caching"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-119",
+      "number": 119,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "Conway's Game of Life (K Generations)",
+      "difficulty": "Medium",
+      "statement": "Simulate K ticks of Conway's Game of Life on an R x C binary grid.",
+      "example_input": "Blinker 3x3, K=1",
+      "example_output": "Vertical blinker",
+      "hint": "Count 8 neighbors per cell using a snapshot buffer or in-place bit flags.",
+      "concepts": [
+        "Cellular Automata",
+        "Simulation"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-120",
+      "number": 120,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Simulation & Data Structures from Scratch",
+      "title": "Robot Grid Command Simulator",
+      "difficulty": "Easy",
+      "statement": "Simulate a robot starting at (0,0) facing North executing F (forward), L (left), R (right) with obstacle cells.",
+      "example_input": "FFRFF, obs=[(1,2)]",
+      "example_output": "Final (x, y, dir)",
+      "hint": "Store direction vectors [(0,1),(1,0),(0,-1),(-1,0)] and rotate index mod 4.",
+      "concepts": [
+        "State Machine",
+        "Simulation"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-121",
+      "number": 121,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Recursive Power & Digit Sum",
+      "difficulty": "Easy",
+      "statement": "Implement divide-and-conquer fast_pow(x, n) and recursive digit sum with clear base cases.",
+      "example_input": "fast_pow(2, 10)",
+      "example_output": "1024",
+      "hint": "Split into half = fast_pow(x, n // 2) to achieve O(log n) depth.",
+      "concepts": [
+        "Divide & Conquer",
+        "Recursion"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-122",
+      "number": 122,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Fibonacci: Naive vs Memoized vs Tabulated",
+      "difficulty": "Easy",
+      "statement": "Implement all three versions of Fibonacci(N) and compare recursive call counts.",
+      "example_input": "N=35",
+      "example_output": "9227465 (Memo calls << Naive calls)",
+      "hint": "Cache fib(k) in a dictionary or array to cut O(2^N) to O(N).",
+      "concepts": [
+        "Memoization",
+        "Complexity"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-123",
+      "number": 123,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Tower of Hanoi Move Sequence",
+      "difficulty": "Easy",
+      "statement": "Print the minimum sequence of disk moves to transfer N disks from rod A to rod C using rod B.",
+      "example_input": "N=3",
+      "example_output": "7 moves (A->C, A->B, ...)",
+      "hint": "Move N-1 to B, move disk N to C, move N-1 from B to C.",
+      "concepts": [
+        "Recursion",
+        "Classic"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-124",
+      "number": 124,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Flatten Arbitrarily Nested Lists",
+      "difficulty": "Easy",
+      "statement": "Recursively flatten a nested list of arbitrary depth into a single flat list.",
+      "example_input": "[1, [2, [3, 4], 5], 6]",
+      "example_output": "[1, 2, 3, 4, 5, 6]",
+      "hint": "If element is a list, recurse; otherwise append to result.",
+      "concepts": [
+        "Tree Traversal",
+        "Recursion"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-125",
+      "number": 125,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Generate All Subsets (Backtracking)",
+      "difficulty": "Medium",
+      "statement": "Return the power set of distinct integers using choose / skip recursion.",
+      "example_input": "[1, 2, 3]",
+      "example_output": "8 subsets",
+      "hint": "At index i, branch into including arr[i] and excluding arr[i].",
+      "concepts": [
+        "Backtracking",
+        "Subsets"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-126",
+      "number": 126,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "All Permutations of a String / Array",
+      "difficulty": "Medium",
+      "statement": "Generate all N! permutations of a collection of distinct elements.",
+      "example_input": "[1, 2, 3]",
+      "example_output": "6 permutations",
+      "hint": "Swap index i with each j >= i, recurse on i+1, then swap back.",
+      "concepts": [
+        "Backtracking",
+        "Permutations"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-127",
+      "number": 127,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Generate Valid Parentheses Combinations",
+      "difficulty": "Medium",
+      "statement": "Generate all well-formed strings of N pairs of parentheses.",
+      "example_input": "N=3",
+      "example_output": "['((()))','(()())','(())()','()(())','()()()']",
+      "hint": "Add '(' if open < N; add ')' only if close < open.",
+      "concepts": [
+        "Pruning",
+        "Backtracking"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-128",
+      "number": 128,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Unique Paths in a Grid with Obstacles",
+      "difficulty": "Medium",
+      "statement": "Count paths from top-left to bottom-right moving only right or down while avoiding blocked cells.",
+      "example_input": "3x3 with center blocked",
+      "example_output": "2",
+      "hint": "Memoize paths(r, c) = paths(r+1, c) + paths(r, c+1).",
+      "concepts": [
+        "Grid DP",
+        "Memoization"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-129",
+      "number": 129,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Subset Sum & Combination Target Builder",
+      "difficulty": "Medium",
+      "statement": "Find all unique combinations of numbers that sum to a target value.",
+      "example_input": "candidates=[2,3,6,7], target=7",
+      "example_output": "[[2,2,3], [7]]",
+      "hint": "Sort first and prune branches when remaining target < 0.",
+      "concepts": [
+        "Backtracking",
+        "Pruning"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-130",
+      "number": 130,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Rat in a Maze (All 4-Direction Paths)",
+      "difficulty": "Medium",
+      "statement": "Find all valid paths (D, L, R, U) from (0,0) to (N-1,N-1) without revisiting cells.",
+      "example_input": "4x4 binary maze",
+      "example_output": "Sorted path strings",
+      "hint": "Mark visited before recursing and unmark on backtrack.",
+      "concepts": [
+        "Grid Backtracking",
+        "DFS"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-131",
+      "number": 131,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "N-Queens Placement Solver",
+      "difficulty": "Hard",
+      "statement": "Place N queens on an N x N chessboard so no two attack each other; return all valid boards.",
+      "example_input": "N=4",
+      "example_output": "2 distinct boards",
+      "hint": "Track occupied columns, main diagonals (r-c), and anti-diagonals (r+c).",
+      "concepts": [
+        "Backtracking",
+        "Constraint Sets"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-132",
+      "number": 132,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Recursion Deep-Dive",
+      "title": "Word Search on a 2D Letter Board",
+      "difficulty": "Hard",
+      "statement": "Determine if a target word can be formed by sequentially adjacent horizontal/vertical cells.",
+      "example_input": "board + 'STUDENT'",
+      "example_output": "true / false",
+      "hint": "DFS from every cell matching word[0], marking cells temporarily visited.",
+      "concepts": [
+        "DFS",
+        "Backtracking"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-133",
+      "number": 133,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Smith Number Validator",
+      "difficulty": "Medium",
+      "statement": "Check if a composite number's digit sum equals the sum of digits of all its prime factors.",
+      "example_input": "666",
+      "example_output": "true (6+6+6 = 2+3+3+3+7)",
+      "hint": "Ensure N is composite, factorize N, and sum digits of every prime factor.",
+      "concepts": [
+        "Factorization",
+        "Digits"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-134",
+      "number": 134,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Mersenne Prime Explorer",
+      "difficulty": "Medium",
+      "statement": "Find all Mersenne primes of the form 2^p - 1 for prime exponents p <= 31.",
+      "example_input": "p <= 19",
+      "example_output": "[3, 7, 31, 127, 8191, 131071, 524287]",
+      "hint": "Test primality of 2^p - 1 only for prime p.",
+      "concepts": [
+        "Primes",
+        "Bit Shifts"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-135",
+      "number": 135,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Keith (Repfigit) Number Checker",
+      "difficulty": "Medium",
+      "statement": "Check if N appears in the Fibonacci-like sequence seeded by its own decimal digits.",
+      "example_input": "197",
+      "example_output": "true (1,9,7,17,33,57,107,197)",
+      "hint": "Maintain a sliding window of length d (digit count) and advance until >= N.",
+      "concepts": [
+        "Sliding Window",
+        "Sequences"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-136",
+      "number": 136,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Lychrel Candidate Detector (Bounded)",
+      "difficulty": "Medium",
+      "statement": "Test if repeatedly adding N + reverse(N) fails to reach a palindrome within 50 iterations.",
+      "example_input": "196",
+      "example_output": "Lychrel candidate (after 50 steps)",
+      "hint": "Loop up to 50 times checking palindrome(n) after n += reverse(n).",
+      "concepts": [
+        "Palindromes",
+        "Iteration"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-137",
+      "number": 137,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Josephus Survivor Problem",
+      "difficulty": "Medium",
+      "statement": "N people stand in a circle and every K-th person is eliminated; find the 1-based survivor position.",
+      "example_input": "N=7, K=3",
+      "example_output": "4",
+      "hint": "Use recurrence J(1, k) = 0; J(n, k) = (J(n-1, k) + k) % n.",
+      "concepts": [
+        "Recurrence",
+        "Modular Math"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-138",
+      "number": 138,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Circular Prime Finder up to N",
+      "difficulty": "Medium",
+      "statement": "Find all primes <= N whose every cyclic digit rotation is also prime.",
+      "example_input": "100",
+      "example_output": "[2,3,5,7,11,13,17,31,37,71,73,79,97]",
+      "hint": "Precompute primes via sieve and rotate digits with string slicing or powers of 10.",
+      "concepts": [
+        "Sieve",
+        "Rotations"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-139",
+      "number": 139,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Sphenic Number Classifier",
+      "difficulty": "Easy",
+      "statement": "Check whether N is the product of exactly three distinct prime numbers.",
+      "example_input": "30",
+      "example_output": "true (2 * 3 * 5)",
+      "hint": "Factorize N and confirm exactly 3 prime factors each with exponent 1.",
+      "concepts": [
+        "Factorization",
+        "Primes"
+      ],
+      "estimated_minutes": 15
+    },
+    {
+      "id": "f150-140",
+      "number": 140,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Ramanujan / Hardy-Ramanujan Taxicab Finder",
+      "difficulty": "Medium",
+      "statement": "Find numbers <= N expressible as a^3 + b^3 in at least two distinct ways.",
+      "example_input": "2000",
+      "example_output": "1729 (1^3+12^3 = 9^3+10^3)",
+      "hint": "Hash cube sums a^3 + b^3 for a <= b <= N^(1/3) and find collisions.",
+      "concepts": [
+        "Hashing",
+        "Cubes"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-141",
+      "number": 141,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Chinese Remainder Theorem (CRT) Solver",
+      "difficulty": "Hard",
+      "statement": "Find the smallest non-negative X satisfying X = r_i (mod m_i) for pairwise coprime moduli.",
+      "example_input": "r=[2,3,2], m=[3,5,7]",
+      "example_output": "23",
+      "hint": "Combine congruences using M_i = M // m_i and modular inverse of M_i mod m_i.",
+      "concepts": [
+        "CRT",
+        "Modular Inverse"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-142",
+      "number": 142,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Advanced Special Numbers",
+      "title": "Kaprekar's Constant (6174) Steps",
+      "difficulty": "Medium",
+      "statement": "For any 4-digit number with at least two distinct digits, count iterations of desc(digits) - asc(digits) to reach 6174.",
+      "example_input": "3524",
+      "example_output": "3 steps",
+      "hint": "Zero-pad to 4 digits each step, sort digits descending and ascending, subtract.",
+      "concepts": [
+        "Sorting",
+        "Fixed Points"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-143",
+      "number": 143,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Capstone Challenges",
+      "title": "9x9 Sudoku Board Validator & Solver",
+      "difficulty": "Hard",
+      "statement": "Validate a partially filled 9x9 Sudoku grid and solve it using backtracking with row/col/box bitmasks.",
+      "example_input": "9x9 puzzle grid",
+      "example_output": "Solved 9x9 grid",
+      "hint": "Track used digits in 3 arrays of 9 bitmasks and pick the empty cell with fewest choices.",
+      "concepts": [
+        "Backtracking",
+        "Bitmasks"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-144",
+      "number": 144,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Capstone Challenges",
+      "title": "Odd-Order Magic Square Generator",
+      "difficulty": "Medium",
+      "statement": "Generate an N x N magic square (odd N) where every row, column, and diagonal sums to N*(N^2+1)/2.",
+      "example_input": "N=3",
+      "example_output": "[[8,1,6],[3,5,7],[4,9,2]] (sum=15)",
+      "hint": "Use the Siamese method: start top-center, move up-right wrapping around, drop down if occupied.",
+      "concepts": [
+        "Constructive",
+        "Matrix"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-145",
+      "number": 145,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Capstone Challenges",
+      "title": "Toy RSA Keygen, Encrypt & Decrypt",
+      "difficulty": "Hard",
+      "statement": "Given two small primes p and q, compute n, phi(n), public e, private d, then encrypt and decrypt a numeric message.",
+      "example_input": "p=61, q=53, msg=42",
+      "example_output": "Cipher -> Decrypted: 42",
+      "hint": "Use Extended GCD for d = e^-1 mod phi(n) and Binary Exponentiation for c = m^e mod n.",
+      "concepts": [
+        "RSA",
+        "Number Theory"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-146",
+      "number": 146,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Capstone Challenges",
+      "title": "Huffman Text Compression Encoder & Decoder",
+      "difficulty": "Hard",
+      "statement": "Build a Huffman prefix tree from character frequencies, encode an input string to bits, and decode it back losslessly.",
+      "example_input": "student os",
+      "example_output": "Encoded bitstring + exact decoded text",
+      "hint": "Use a min-heap to repeatedly merge the two lowest-frequency nodes.",
+      "concepts": [
+        "Greedy",
+        "Trees",
+        "Min-Heap"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-147",
+      "number": 147,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Capstone Challenges",
+      "title": "Coin Change: Min Coins & Total Ways",
+      "difficulty": "Medium",
+      "statement": "Given coin denominations and target amount, compute both the minimum coins needed and total combinations.",
+      "example_input": "coins=[1,2,5], amount=11",
+      "example_output": "Min: 3, Ways: 11",
+      "hint": "Two 1D DP passes: outer loop coins for combinations, inner min for fewest coins.",
+      "concepts": [
+        "Dynamic Programming",
+        "Combinatorics"
+      ],
+      "estimated_minutes": 25
+    },
+    {
+      "id": "f150-148",
+      "number": 148,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Capstone Challenges",
+      "title": "Longest Palindromic Substring & Subsequence",
+      "difficulty": "Hard",
+      "statement": "Find both the longest contiguous palindromic substring (expand-around-center) and longest palindromic subsequence (DP).",
+      "example_input": "bbbab",
+      "example_output": "Substring: bbb, Subsequence: 4 (bbbb)",
+      "hint": "Expand around 2N-1 centers for substring; run 2D interval DP for subsequence.",
+      "concepts": [
+        "DP",
+        "Strings"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-149",
+      "number": 149,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Capstone Challenges",
+      "title": "Mini Expression Evaluator with Variables",
+      "difficulty": "Hard",
+      "statement": "Parse and evaluate multi-line assignments (`x = 10`, `y = x * 2 + 5`) supporting operator precedence and parentheses.",
+      "example_input": "a=4; b=(a+6)*3",
+      "example_output": "a=4, b=30",
+      "hint": "Combine a symbol table dictionary with a recursive-descent or Shunting-Yard parser.",
+      "concepts": [
+        "Parsing",
+        "Compilers"
+      ],
+      "estimated_minutes": 40
+    },
+    {
+      "id": "f150-150",
+      "number": 150,
+      "sprint": 3,
+      "sprint_title": "Sprint 3 - Advanced Patterns, Recursion & Real Problems",
+      "topic": "Capstone Challenges",
+      "title": "Timed Foundations Grand Finale (10-Task Runner)",
+      "difficulty": "Hard",
+      "statement": "Build a CLI/module benchmark that runs 10 randomized test cases across math, strings, bits, matrices, and recursion and reports accuracy + runtime.",
+      "example_input": "seed=2026",
+      "example_output": "10/10 Passed in <50ms",
+      "hint": "Combine your reusable Sprint 1-3 utility modules into a single self-checking test harness.",
+      "concepts": [
+        "Integration",
+        "Testing"
+      ],
+      "estimated_minutes": 40
+    }
+  ]
+}

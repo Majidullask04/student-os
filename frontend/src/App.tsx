@@ -14,6 +14,7 @@ import { Projects } from './pages/Projects';
 import { Career } from './pages/Career';
 import { Progress } from './pages/Progress';
 import { Bookmarks } from './pages/Bookmarks';
+import { PracticeSheets } from './pages/PracticeSheets';
 import { Academics } from './pages/Academics';
 import { Settings } from './pages/Settings';
 import { Login } from './pages/Login';
@@ -51,6 +52,7 @@ export const App: React.FC = () => {
                 <Route path="/learning" element={<Navigate to="/roadmap" replace />} />
                 <Route path="/assistant" element={<Assistant />} />
                 <Route path="/resources" element={<Resources />} />
+                <Route path="/sheets" element={<PracticeSheets />} />
                 <Route path="/creators" element={<Creators />} />
                 <Route path="/community" element={<Community />} />
                 <Route path="/projects" element={<Projects />} />

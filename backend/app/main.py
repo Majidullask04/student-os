@@ -9,7 +9,7 @@ import app.models  # noqa: F401 - registers all SQLAlchemy tables on Base.metada
 from app.api import (
     auth, profiles, providers, mcp, roadmap, resources, creators,
     projects, jobs, academics, community, bookmarks, progress,
-    notifications, assessment, agent
+    notifications, assessment, agent, sheets
 )
 
 logger = logging.getLogger(__name__)
@@ -77,6 +77,7 @@ routers = [
     notifications.router,
     assessment.router,
     agent.router,
+    sheets.router,
 ]
 
 for r in routers:

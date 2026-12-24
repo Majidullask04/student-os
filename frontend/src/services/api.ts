@@ -17,6 +17,7 @@ import { progressApi } from './progress';
 import { notificationsApi } from './notifications';
 import { agentApi } from './agent';
 import { assessmentApi } from './assessment';
+import { sheetsApi } from './sheets';
 import { getAuthHeader, setAuthToken, apiClient } from './client';
 
 export const api = {
@@ -60,6 +61,11 @@ export const api = {
   toggleBookmark: resourcesApi.toggleBookmark,
   toggleSaveResource: resourcesApi.toggleBookmark,
   uploadDocument: resourcesApi.uploadDocument,
+
+  // Practice Sheets
+  listSheets: sheetsApi.listSheets,
+  getSheet: sheetsApi.getSheet,
+  updateSheetProblem: sheetsApi.updateProblemProgress,
 
   // Creators
   getCreators: creatorsApi.listCreators,

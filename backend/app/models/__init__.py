@@ -12,6 +12,7 @@ from app.models.observability import (
     StudentMemory, AgentRun, ToolCall
 )
 from app.models.assessment import Assessment, AssessmentAttempt
+from app.models.sheets import PracticeProblemProgress
 
 __all__ = [
     "Base",
@@ -53,4 +54,5 @@ __all__ = [
     "ToolCall",
     "Assessment",
     "AssessmentAttempt",
+    "PracticeProblemProgress",
 ]
